@@ -35,6 +35,7 @@ use esp_hal::{
     timer::timg::TimerGroup,
 };
 use esp_println::println;
+use static_cell::ConstStaticCell;
 
 use esp32_pacman_rs::{
     game::{FPS, Game, Input as Pad},
@@ -204,8 +205,9 @@ impl Joystick<'_> {
 }
 
 // --------------------------------------------------------------- main ---
-static mut FRAMEBUFFER: [u16; gfx::FB_LEN] = [0; gfx::FB_LEN];
-static mut LINE_HASHES: [u32; LINES] = [0; LINES];
+// Const-initialised in .bss, handed out once (no 109 KB copy on the stack).
+static FRAMEBUFFER: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
+static LINE_HASHES: ConstStaticCell<[u32; LINES]> = ConstStaticCell::new([0; LINES]);
 
 #[allow(
     clippy::large_stack_frames,
@@ -289,9 +291,8 @@ async fn main(spawner: Spawner) -> ! {
     })
     .unwrap();
 
-    // SAFETY: these statics are only ever referenced here, once.
-    let fb_mem: &mut [u16; gfx::FB_LEN] = unsafe { &mut *(&raw mut FRAMEBUFFER) };
-    let hashes: &mut [u32; LINES] = unsafe { &mut *(&raw mut LINE_HASHES) };
+    let fb_mem: &'static mut [u16; gfx::FB_LEN] = FRAMEBUFFER.take();
+    let hashes: &'static mut [u32; LINES] = LINE_HASHES.take();
 
     let mut game = Game::new();
     game.init();

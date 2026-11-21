@@ -10,6 +10,7 @@ All notable changes to this project, newest first. Each entry is dated
 - `CHANGELOG.md`, `scripts/check.sh` (cargo fmt + clippy for firmware and preview) and repo rules in `CLAUDE.md`: every change lands via PR, with a changelog entry, after fmt and clippy pass.
 
 ### Changed
+- Framebuffer and line-hash buffers now use `static_cell::ConstStaticCell` instead of `static mut` (fixes clippy `deref_addrof`).
 - Fixed the `needless_range_loop` lint in `Game::reset_actors`, which clippy 1.100 (CI) flags.
 - Fixed all clippy warnings in the game modules and preview tool (`is_multiple_of`, range `contains`, iterator-based maze reset, removed unused `Game::is_title`).
 - `preview/` now uses edition 2024 so `cargo fmt` formats the shared game files the same way as the firmware.
