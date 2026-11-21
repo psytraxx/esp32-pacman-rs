@@ -5,12 +5,12 @@
 //!
 //! then `python3 preview/to_png.py out_dir` makes scaled PNGs.
 
+#[path = "../../src/game.rs"]
+mod game;
 #[path = "../../src/gfx.rs"]
 mod gfx;
 #[path = "../../src/maze.rs"]
 mod maze;
-#[path = "../../src/game.rs"]
-mod game;
 
 use game::{Game, Input};
 use std::io::Write;
@@ -63,7 +63,7 @@ fn main() {
                 3 => inp.right = true,
                 _ => {}
             }
-            inp.mid = seed % 7 == 0;
+            inp.mid = seed.is_multiple_of(7);
         }
         g.update(inp);
         if f % 7 == 0 {
@@ -75,7 +75,10 @@ fn main() {
     // and somebody should catch Glim.
     let mut g = Game::new();
     g.init();
-    g.update(Input { mid: true, ..Input::default() });
+    g.update(Input {
+        mid: true,
+        ..Input::default()
+    });
     let mut max_roam = 0;
     let mut died = false;
     for _ in 0..60 * 20 {
