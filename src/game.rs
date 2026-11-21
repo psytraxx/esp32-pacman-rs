@@ -848,7 +848,7 @@ impl Game {
         } else {
             (pal::WALL, pal::WALL_EDGE)
         };
-        let blink = (self.t / 12).is_multiple_of(2);
+        let blink = (self.t / 30).is_multiple_of(2);
         let ts = TILE * SCALE;
         // only the tiles inside the viewport
         let c0 = (cam.0 / ts).max(0);
@@ -906,14 +906,13 @@ impl Game {
                         t(3, 3, 2, 2, pal::SPARK);
                     }
                     Cell::Orb => {
-                        if blink || self.phase == Phase::Title {
+                        // gentle pulse: the glow ring breathes, the core stays lit
+                        if blink {
                             t(1, 2, 6, 4, pal::ORB_GLOW);
                             t(2, 1, 4, 6, pal::ORB_GLOW);
-                            t(2, 2, 4, 4, pal::ORB);
-                            t(3, 3, 1, 1, pal::TEXT);
-                        } else {
-                            t(2, 2, 4, 4, pal::ORB_GLOW);
                         }
+                        t(2, 2, 4, 4, pal::ORB);
+                        t(3, 3, 1, 1, pal::TEXT);
                     }
                     _ => {}
                 }
@@ -961,7 +960,7 @@ impl Game {
     }
 
     fn draw_glim(&self, fb: &mut Fb, cam: (i32, i32)) {
-        let flap = self.moving && (self.t / 4).is_multiple_of(2);
+        let flap = self.moving && (self.t / 10).is_multiple_of(2);
         let art = if flap { &gfx::GLIM_A } else { &gfx::GLIM_B };
         let (dx, dy) = self.player.dir.delta();
         let s = SCALE;
@@ -981,7 +980,7 @@ impl Game {
 
     fn draw_shade(&self, fb: &mut Fb, i: usize, cam: (i32, i32)) {
         let s = &self.shades[i];
-        let flicker = (self.t / 8 + i as u32).is_multiple_of(2);
+        let flicker = (self.t / 20 + i as u32).is_multiple_of(2);
         let ending =
             self.fright > 0 && self.fright < FPS * 2 && (self.fright / 10).is_multiple_of(2);
         let body = if s.scared {
@@ -1078,8 +1077,7 @@ impl Game {
         fb.frame(12, top, 146, 220, pal::WALL_EDGE);
         fb.frame(14, top + 2, 142, 216, pal::WALL);
 
-        let pulse =
-            [pal::GLIM_GLOW, pal::ACCENT, pal::GLIM_GLOW, pal::ORB][((self.t / 15) % 4) as usize];
+        let pulse = pal::GLIM_GLOW;
         fb.text_centered(85, top + 14, "GLOWMAZE", 4, pulse);
         fb.text_centered(85, top + 40, "A FIREFLY IN THE DARK", 1, pal::TEXT_DIM);
 
@@ -1093,7 +1091,7 @@ impl Game {
             fb.sprite(
                 34,
                 y,
-                if (self.t / 8 + i as u32).is_multiple_of(2) {
+                if (self.t / 20 + i as u32).is_multiple_of(2) {
                     &gfx::SHADE_A
                 } else {
                     &gfx::SHADE_B
@@ -1118,7 +1116,7 @@ impl Game {
         y += 12;
         fb.text(52, y, "SHADE 200+", 1, pal::TEXT);
 
-        if (self.t / 30).is_multiple_of(2) {
+        if (self.t / 60) % 4 != 3 {
             fb.text_centered(85, top + 196, "PRESS MID", 2, pal::ACCENT);
         }
     }

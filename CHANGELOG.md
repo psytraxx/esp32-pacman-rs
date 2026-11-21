@@ -5,6 +5,14 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-21
 
+### Changed (calmer display)
+- The backlight at 100 % is now a plain high GPIO with no PWM. LEDC PWM is only used below 100 %.
+- Calmer animations to cut perceived flicker:
+  - Orbs no longer blink off. Their glow ring pulses slowly instead.
+  - Glim's wings flap and the shades animate about 2.5x slower.
+  - The title logo has a steady colour instead of colour cycling.
+  - "PRESS MID" stays on 3 s out of every 4.
+
 ### Changed (double buffering)
 - The display driver is now [`lcd-async`](https://github.com/okhsunrog/lcd-async) (ST7789 model) over async SPI DMA, replacing the hand-written blocking driver.
 - Double-buffered rendering: two framebuffers in internal RAM. The next frame is drawn while the previous one's changed lines are sent over DMA, which raises the frame rate while scrolling.
