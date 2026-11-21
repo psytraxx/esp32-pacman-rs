@@ -38,6 +38,12 @@ Notes on the pin choice:
 - GPIO 43/44 (TX/RX) stay free, and GPIO48 drives the on-board RGB LED.
 - The wiring diagram draws both modules from their pin side. Wire by the printed labels, not by position, because header order differs between module batches.
 
+## Case
+
+`case/` has a two-part resin case for JLC3DP (50 x 104 x 16 mm), with STLs ready to order. Check the assumed part dimensions in [case/README.md](case/README.md) first.
+
+![Case preview](case/img/preview.png)
+
 ## Controls
 
 | Input | Action |
@@ -91,6 +97,7 @@ src/
   pins.rs       pin map and tunables
 preview/        PC renderer and soak test (./preview/run.sh, needs stable Rust and Pillow)
 wiring.svg      wiring diagram
+case/           3D-printable case (OpenSCAD source, STLs)
 ```
 
 ## The shades
