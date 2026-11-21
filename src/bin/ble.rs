@@ -8,6 +8,16 @@
 //! with the wired joystick. When the device disconnects, scanning restarts.
 //!
 //! Bonds are kept in RAM only, so after a reboot the pad pairs again.
+//!
+//! `large_stack_frames` is allowed here (the crate threshold is 1 KB, from
+//! `clippy.toml`): the BLE host's scan/connect futures and the GATT client
+//! with its notification queue are several KB by design. The task future
+//! itself lives in static task storage; what clippy reports is poll-time
+//! stack, the same trade-off already accepted for `main`.
+#![allow(
+    clippy::large_stack_frames,
+    reason = "BLE host and GATT client futures are several KB by design"
+)]
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
