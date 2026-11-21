@@ -20,12 +20,7 @@ use embedded_hal_bus::spi::ExclusiveDevice;
 use esp_hal::{
     clock::CpuClock,
     dma_rx_buffer, dma_tx_buffer,
-    gpio::{DriveMode, Input, InputConfig, Level, Output, OutputConfig, Pull},
-    ledc::{
-        LSGlobalClkSource, Ledc, LowSpeed,
-        channel::{self, ChannelIFace},
-        timer::{self, TimerIFace},
-    },
+    gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
     spi::{
         Mode,
         master::{Config as SpiConfig, Spi},
@@ -170,34 +165,8 @@ async fn main(spawner: Spawner) -> ! {
         .await
         .unwrap();
 
-    // Backlight on GPIO13. At 100 % it is a plain high output, so it is
-    // fully on with no PWM; below that, LEDC PWM dims it.
-    let bl_pin = p.GPIO13;
-    let mut ledc = Ledc::new(p.LEDC);
-    ledc.set_global_slow_clock(LSGlobalClkSource::APBClk);
-    let mut bl_timer = ledc.timer::<LowSpeed>(timer::Number::Timer0);
-    let _bl_full;
-    let mut _bl_pwm;
-    if pins::BACKLIGHT_PCT >= 100 {
-        _bl_full = Some(Output::new(bl_pin, Level::High, out));
-    } else {
-        _bl_full = None;
-        bl_timer
-            .configure(timer::config::Config {
-                duty: timer::config::Duty::Duty8Bit,
-                clock_source: timer::LSClockSource::APBClk,
-                frequency: Rate::from_khz(20),
-            })
-            .unwrap();
-        _bl_pwm = ledc.channel(channel::Number::Channel0, bl_pin);
-        _bl_pwm
-            .configure(channel::config::Config {
-                timer: &bl_timer,
-                duty_pct: pins::BACKLIGHT_PCT,
-                drive_mode: DriveMode::PushPull,
-            })
-            .unwrap();
-    }
+    // Backlight on GPIO13: simply switched on (held high).
+    let _backlight = Output::new(p.GPIO13, Level::High, out);
 
     let fb: &'static mut [u16; gfx::FB_LEN] = FRAMEBUFFER.take();
 
