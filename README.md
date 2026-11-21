@@ -56,7 +56,7 @@ If your joystick is mounted rotated, change `JOY_ROTATION` in `src/pins.rs`.
 | `SPEED_PERCENT` | `src/game.rs` | Overall speed of Glim and the shades. 100 is the original tempo and the default is 60. |
 | `SCALE` | `src/game.rs` | 2 is zoomed with a scrolling camera. 1 shows the whole maze at once. |
 | `BACKLIGHT_PCT` | `src/pins.rs` | Backlight PWM duty, 0 to 100 |
-| `SPI_MHZ` | `src/pins.rs` | Display SPI clock: 40 is safe, 80 gives smoother scrolling |
+| `SPI_MHZ` | `src/pins.rs` | Display SPI clock. 80 is the default; use 40 if the panel shows garbage. |
 
 ## Build and flash
 
@@ -75,17 +75,18 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.2 w
 
 ## How rendering works
 
-- The full screen is drawn every frame into a 109 KB RGB565 framebuffer in internal RAM, with pixels stored in the panel's byte order.
+- The display is driven by [`lcd-async`](https://github.com/okhsunrog/lcd-async) over async SPI DMA.
+- Rendering is double buffered. Two 109 KB RGB565 framebuffers live in internal RAM, with pixels stored in the panel's byte order. While the changed lines of the finished frame stream out over DMA, the CPU draws the next frame into the other buffer, and then the two swap.
 - Each of the 320 lines is hashed. Only lines whose hash changed are sent to the panel, and nearby changed lines are merged into one SPI DMA burst.
-- The maze is drawn at 2x (16 px tiles) and a camera follows Glim, scrolling across a world twice the size of the screen. When the camera is pinned against a maze edge, only the lines around moving sprites change. While it scrolls, most of the screen is resent: about 20 ms per frame at the default 40 MHz SPI clock, or about 10 ms at 80 MHz. Try `SPI_MHZ = 80` in `src/pins.rs` for smoother scrolling; most of these panels handle it.
+- The maze is drawn at 2x (16 px tiles) and a camera follows Glim, scrolling across a world twice the size of the screen. When the camera is pinned against a maze edge, only the lines around moving sprites change. While it scrolls, most of the screen is resent: about 11 ms per frame at the default 80 MHz SPI clock, which fits inside one panel refresh. If you see garbage pixels, set `SPI_MHZ = 40` in `src/pins.rs`. The camera follows Glim at full screen resolution (1 px steps).
 - Game logic runs on a fixed 60 Hz clock with catch-up steps, so the game speed stays the same even when the frame rate drops.
 
 ## Display troubleshooting
 
 | Symptom | Fix (in `src/bin/main.rs` / `src/pins.rs`) |
 |---|---|
-| Colours inverted (dark looks light) | Remove the `0x21` (INVON) command |
-| Red and blue swapped | Change MADCTL `0x36` data from `0x00` to `0x08` |
+| Colours inverted (dark looks light) | Change `.invert_colors(ColorInversion::Inverted)` to `Normal` |
+| Red and blue swapped | Add `.color_order(ColorOrder::Bgr)` to the display `Builder` |
 | Image shifted or garbage on one edge | Check `TFT_COL_OFFSET` (35 for 170x320 panels) |
 | Black screen, backlight on | Check CS/DC/RES wiring, or try `SPI_MHZ = 20` |
 

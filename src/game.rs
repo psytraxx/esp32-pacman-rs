@@ -776,11 +776,22 @@ impl Game {
     // ------------------------------------------------------------ render --
     /// Camera offset in scaled world pixels: keeps Glim centred, clamped to
     /// the maze edges.
+    /// Uses sub-pixel positions, so at 2x the camera moves in 1 px screen
+    /// steps instead of 2 px jumps.
     fn camera(&self) -> (i32, i32) {
-        let (px, py) = self.player.px();
-        let cx = (px * SCALE - gfx::W / 2).clamp(0, (WORLD_W - gfx::W).max(0));
-        let cy = (py * SCALE - VIEW_H / 2).clamp(0, (WORLD_H - VIEW_H).max(0));
+        let px = self.player.x * SCALE / SUB;
+        let py = self.player.y * SCALE / SUB;
+        let cx = (px - gfx::W / 2).clamp(0, (WORLD_W - gfx::W).max(0));
+        let cy = (py - VIEW_H / 2).clamp(0, (WORLD_H - VIEW_H).max(0));
         (cx, cy)
+    }
+
+    /// Sub-pixel world position to screen pixel (full screen resolution).
+    fn sub_to_screen(cam: (i32, i32), m: &Mover) -> (i32, i32) {
+        (
+            VIEW_X + m.x * SCALE / SUB - cam.0,
+            VIEW_Y + m.y * SCALE / SUB - cam.1,
+        )
     }
 
     /// World pixel (unscaled maze coordinates) to screen pixel.
@@ -950,13 +961,12 @@ impl Game {
     }
 
     fn draw_glim(&self, fb: &mut Fb, cam: (i32, i32)) {
-        let (x, y) = self.player.px();
         let flap = self.moving && (self.t / 4).is_multiple_of(2);
         let art = if flap { &gfx::GLIM_A } else { &gfx::GLIM_B };
         let (dx, dy) = self.player.dir.delta();
         let s = SCALE;
         for wrap in [0, -WORLD_W, WORLD_W] {
-            let (cx, cy) = Self::to_screen(cam, x, y);
+            let (cx, cy) = Self::sub_to_screen(cam, &self.player);
             let sx = cx + wrap - 4 * s;
             let sy = cy - 4 * s;
             if !(-9 * s..=gfx::W).contains(&sx) {
@@ -971,7 +981,6 @@ impl Game {
 
     fn draw_shade(&self, fb: &mut Fb, i: usize, cam: (i32, i32)) {
         let s = &self.shades[i];
-        let (x, y) = s.m.px();
         let flicker = (self.t / 8 + i as u32).is_multiple_of(2);
         let ending =
             self.fright > 0 && self.fright < FPS * 2 && (self.fright / 10).is_multiple_of(2);
@@ -1000,7 +1009,7 @@ impl Game {
         let (dx, dy) = s.m.dir.delta();
         let k = SCALE;
         for wrap in [0, -WORLD_W, WORLD_W] {
-            let (cx, cy) = Self::to_screen(cam, x, y);
+            let (cx, cy) = Self::sub_to_screen(cam, &s.m);
             let sx = cx + wrap - 4 * k;
             let sy = cy - 4 * k;
             if !(-9 * k..=gfx::W).contains(&sx) {
@@ -1023,8 +1032,7 @@ impl Game {
     fn draw_dying(&self, fb: &mut Fb, n: u32, cam: (i32, i32)) {
         let total = FPS * 3 / 2;
         let k = (total - n) as i32; // 0..90
-        let (x, y) = self.player.px();
-        let (cx, cy) = Self::to_screen(cam, x, y);
+        let (cx, cy) = Self::sub_to_screen(cam, &self.player);
         if k < 30 {
             // flicker in place, shades freeze
             for i in 0..4 {
