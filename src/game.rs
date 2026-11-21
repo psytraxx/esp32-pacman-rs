@@ -280,17 +280,21 @@ impl Game {
         self.moving = false;
         let (ec, er) = maze::NEST_EXIT;
         let release_gap = (FPS * 3).saturating_sub(self.level * 20).max(FPS);
-        for i in 0..4 {
+        for (i, shade) in self.shades.iter_mut().enumerate() {
             let m = if i == 0 {
                 Mover::at(ec, er, Dir::Left)
             } else {
                 Mover::at(
                     maze::NEST_LEFT + i as i32,
                     maze::NEST_ROW,
-                    if i % 2 == 0 { Dir::Left } else { Dir::Right },
+                    if i.is_multiple_of(2) {
+                        Dir::Left
+                    } else {
+                        Dir::Right
+                    },
                 )
             };
-            self.shades[i] = Shade {
+            *shade = Shade {
                 m,
                 state: if i == 0 {
                     ShadeState::Roam
