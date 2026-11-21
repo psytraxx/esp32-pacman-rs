@@ -1,0 +1,11 @@
+[package]
+name = "glowmaze-preview"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Host-side tool: renders PNG previews of the game screen using the exact
+# same maze, palette and drawing code as the firmware.
+[dependencies]
+
+[workspace]
