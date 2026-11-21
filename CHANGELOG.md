@@ -5,6 +5,10 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-21
 
+### Added (Bluetooth gamepad)
+- Experimental Bluetooth LE gamepad and keyboard input (HID over GATT), next to the wired joystick. Uses `trouble-host` on the `esp-radio` BLE controller. The ESP32-S3 has no Classic Bluetooth, so the pad needs a BLE mode. `BLE_GAMEPAD` in `src/pins.rs` turns it off.
+- `src/hid.rs`: a small HID report-map parser and decoder for sticks, hat, d-pad, buttons and keyboard keys, with unit tests that run in `preview/` (`cargo test`, also in CI).
+
 ### Changed (backlight)
 - The backlight pin (GPIO13) is now simply held high. Removed the LEDC PWM code and the `BACKLIGHT_PCT` setting.
 

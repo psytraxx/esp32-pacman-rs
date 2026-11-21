@@ -57,6 +57,8 @@ jobs:
       - name: Check formatting
         run: cargo fmt -- --check
       - name: Run clippy
-        run: cargo clippy --release --target x86_64-unknown-linux-gnu -- -D warnings
+        run: cargo clippy --release --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
+      - name: Unit tests (HID decoder)
+        run: cargo test --release --target x86_64-unknown-linux-gnu
       - name: Render previews and soak-test the game logic
         run: cargo run --release --target x86_64-unknown-linux-gnu -- out

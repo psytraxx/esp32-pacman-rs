@@ -11,6 +11,10 @@ mod game;
 mod gfx;
 #[path = "../../src/maze.rs"]
 mod maze;
+// Only the firmware uses the HID decoder; built here so its unit tests run on the PC.
+#[cfg(test)]
+#[path = "../../src/hid.rs"]
+mod hid;
 
 use game::{Game, Input};
 use std::io::Write;

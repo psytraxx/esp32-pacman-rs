@@ -34,6 +34,9 @@ pub const TFT_ROW_OFFSET: u16 = 0;
 /// SPI clock. 80 MHz sends a full scrolling frame in ~11 ms, inside one
 /// panel refresh, which keeps tearing down. Drop to 40 if you see garbage.
 pub const SPI_MHZ: u32 = 80;
+/// Scan for a Bluetooth LE gamepad or keyboard (HID) at boot and use it
+/// next to the joystick. Set to false to leave the radio off.
+pub const BLE_GAMEPAD: bool = true;
 /// Set if your joystick is mounted rotated: swaps the four directions
 /// (0 = as labelled, 1 = 90° cw, 2 = 180°, 3 = 90° ccw).
 pub const JOY_ROTATION: u8 = 0;

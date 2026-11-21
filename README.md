@@ -49,6 +49,15 @@ Notes on the pin choice:
 
 If your joystick is mounted rotated, change `JOY_ROTATION` in `src/pins.rs`.
 
+### Bluetooth gamepad (experimental)
+
+You can also play with a Bluetooth LE gamepad or keyboard, next to the joystick. At boot the ESP32-S3 scans for any device that advertises itself as a HID device, then connects and pairs without a PIN. Watch the serial monitor for `BLE:` lines.
+
+- The ESP32-S3 only has Bluetooth LE, not Classic Bluetooth. Most 8BitDo pads connect over Classic in their Switch, X-input and Android modes, and those modes won't work. Use a pad or mode that pairs over BLE. Some 8BitDo models, such as the Micro and the Zero 2, have a BLE keyboard mode.
+- Put the pad into pairing mode after the ESP32 boots. Pairings are kept in RAM only, so pair again after each reboot.
+- D-pad, hat switch and left stick steer. Face buttons 1 to 4 and Start act as MID, Select is SET (pause) and Home is RST. In keyboard mode, the arrows or WASD steer, Enter or Space is MID, P or Esc pauses, and Backspace returns to the title.
+- Set `BLE_GAMEPAD = false` in `src/pins.rs` to leave the radio off.
+
 ## Tuning
 
 | Constant | File | Effect |
@@ -56,6 +65,7 @@ If your joystick is mounted rotated, change `JOY_ROTATION` in `src/pins.rs`.
 | `SPEED_PERCENT` | `src/game.rs` | Overall speed of Glim and the shades. 100 is the original tempo and the default is 60. |
 | `SCALE` | `src/game.rs` | 2 is zoomed with a scrolling camera. 1 shows the whole maze at once. |
 | `SPI_MHZ` | `src/pins.rs` | Display SPI clock. 80 is the default; use 40 if the panel shows garbage. |
+| `BLE_GAMEPAD` | `src/pins.rs` | Scan for a Bluetooth LE gamepad or keyboard at boot (default on). |
 
 ## Build and flash
 
@@ -93,6 +103,8 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.2 w
 ```
 src/
   bin/main.rs   hardware: lcd-async display over SPI DMA, joystick, backlight
+  bin/ble.rs    Bluetooth LE gamepad/keyboard (HID over GATT, trouble-host)
+  hid.rs        HID report-map parser and decoder (unit-tested in preview/)
   game.rs       game rules, shade AI, rendering into the framebuffer
   maze.rs       the 21x35 maze layout
   gfx.rs        framebuffer, palette, 3x5 font, sprites

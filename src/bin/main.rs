@@ -35,7 +35,7 @@ use static_cell::ConstStaticCell;
 use esp32_pacman_rs::{
     game::{FPS, Game, Input as Pad},
     gfx::{self, Fb},
-    pins,
+    hid, pins,
 };
 
 #[panic_handler]
@@ -49,6 +49,8 @@ extern crate alloc;
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
+
+mod ble;
 
 // --------------------------------------------------------- framebuffer ---
 /// The framebuffer as raw bytes (pixels are already stored big-endian).
@@ -116,7 +118,10 @@ async fn main(spawner: Spawner) -> ! {
     let timg0 = TimerGroup::new(p.TIMG0);
     esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
     // Wi-Fi from the template is not started: the game doesn't need it.
-    let _ = spawner;
+    // A Bluetooth LE gamepad or keyboard can be used next to the joystick.
+    if pins::BLE_GAMEPAD {
+        spawner.spawn(ble::task(p.BT).unwrap());
+    }
 
     println!("Glowmaze booting");
 
@@ -184,7 +189,7 @@ async fn main(spawner: Spawner) -> ! {
 
     loop {
         Timer::at(next).await;
-        let pad = joy.read();
+        let pad = hid::merge(joy.read(), ble::read());
         let mut steps = 0;
         while Instant::now() >= next && steps < 4 {
             game.update(pad);

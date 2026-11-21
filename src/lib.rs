@@ -8,5 +8,6 @@
 
 pub mod game;
 pub mod gfx;
+pub mod hid;
 pub mod maze;
 pub mod pins;
