@@ -6,7 +6,7 @@ All notable changes to this project, newest first. Each entry is dated
 ## 2026-11-21
 
 ### Added
-- `case/`: a parametric OpenSCAD handheld case (front and back shell, SET/RST button caps) for JLC3DP resin printing, with STLs, a preview render and a table of assumed part dimensions to check with calipers.
+- `case/`: a parametric OpenSCAD handheld case (front and back shell, SET/RST button caps) for JLC3DP resin printing, with STLs, a preview render and a table of assumed part dimensions to check with calipers (#6).
 - `CHANGELOG.md`, `scripts/check.sh` (cargo fmt + clippy for firmware and preview) and repo rules in `CLAUDE.md`: every change lands via PR, with a changelog entry, after fmt and clippy pass.
 
 ### Changed
