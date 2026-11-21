@@ -1,10 +1,12 @@
 //! Glowmaze firmware entry point (esp-hal 1.2 + esp-rtos/embassy).
 //!
-//! Rendering: the whole 170x320 screen is drawn into a RAM framebuffer every
-//! frame. Each line is hashed and only lines that changed since the last frame
-//! are streamed to the panel over SPI with DMA, so a typical frame sends only
-//! the lines around moving sprites and the game holds 60 fps even at a
-//! 40 MHz SPI clock.
+//! Display: ST7789 driven by `lcd-async` over async SPI DMA.
+//!
+//! Rendering is **double buffered**: two 170x320 RGB565 framebuffers live in
+//! internal RAM. While the changed lines of the finished frame stream out via
+//! DMA, the CPU renders the next frame into the other buffer; then they swap.
+//! Each line is hashed so only lines that changed since the last sent frame
+//! go over the bus.
 #![no_std]
 #![no_main]
 #![deny(
@@ -15,11 +17,11 @@
 #![deny(clippy::large_stack_frames)]
 
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Instant, Timer};
+use embassy_futures::join::join;
+use embassy_time::{Delay, Duration, Instant, Timer};
+use embedded_hal_bus::spi::ExclusiveDevice;
 use esp_hal::{
-    Blocking,
     clock::CpuClock,
-    delay::Delay,
     dma_rx_buffer, dma_tx_buffer,
     gpio::{DriveMode, Input, InputConfig, Level, Output, OutputConfig, Pull},
     ledc::{
@@ -29,12 +31,13 @@ use esp_hal::{
     },
     spi::{
         Mode,
-        master::{Config as SpiConfig, Spi, SpiDma},
+        master::{Config as SpiConfig, Spi},
     },
     time::Rate,
     timer::timg::TimerGroup,
 };
 use esp_println::println;
+use lcd_async::{Builder, interface::SpiInterface, models::ST7789, options::ColorInversion};
 use static_cell::ConstStaticCell;
 
 use esp32_pacman_rs::{
@@ -55,75 +58,6 @@ extern crate alloc;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
-// ------------------------------------------------------------- ST7789 ---
-struct Panel<'d> {
-    spi: SpiDma<'d, Blocking>,
-    dc: Output<'d>,
-    cs: Output<'d>,
-}
-
-impl Panel<'_> {
-    fn cmd(&mut self, c: u8, data: &[u8]) {
-        self.cs.set_low();
-        self.dc.set_low();
-        self.spi.write(&[c]).ok();
-        if !data.is_empty() {
-            self.dc.set_high();
-            self.spi.write(data).ok();
-        }
-        self.cs.set_high();
-    }
-
-    fn init(&mut self, rst: &mut Output<'_>, delay: &Delay) {
-        rst.set_high();
-        delay.delay_millis(5);
-        rst.set_low();
-        delay.delay_millis(20);
-        rst.set_high();
-        delay.delay_millis(120);
-
-        self.cmd(0x01, &[]); // SWRESET
-        delay.delay_millis(150);
-        self.cmd(0x11, &[]); // SLPOUT
-        delay.delay_millis(120);
-        self.cmd(0x3A, &[0x55]); // COLMOD: 16 bit/pixel
-        self.cmd(0x36, &[0x00]); // MADCTL: portrait, RGB (use 0x08 if red/blue swap)
-        self.cmd(0x21, &[]); // INVON – IPS panels need inversion on
-        self.cmd(0x13, &[]); // NORON
-        self.cmd(0x29, &[]); // DISPON
-        delay.delay_millis(20);
-    }
-
-    /// Send framebuffer lines `y0..=y1` (full width).
-    fn flush_lines(&mut self, fb: &[u16], y0: u16, y1: u16) {
-        let x0 = pins::TFT_COL_OFFSET;
-        let x1 = x0 + gfx::W as u16 - 1;
-        let ya = y0 + pins::TFT_ROW_OFFSET;
-        let yb = y1 + pins::TFT_ROW_OFFSET;
-        self.cmd(
-            0x2A,
-            &[(x0 >> 8) as u8, x0 as u8, (x1 >> 8) as u8, x1 as u8],
-        );
-        self.cmd(
-            0x2B,
-            &[(ya >> 8) as u8, ya as u8, (yb >> 8) as u8, yb as u8],
-        );
-
-        let start = y0 as usize * gfx::W as usize;
-        let end = (y1 as usize + 1) * gfx::W as usize;
-        let px = &fb[start..end];
-        // SAFETY: u16 slice viewed as bytes; pixels are already stored big-endian.
-        let bytes = unsafe { core::slice::from_raw_parts(px.as_ptr() as *const u8, px.len() * 2) };
-
-        self.cs.set_low();
-        self.dc.set_low();
-        self.spi.write(&[0x2C]).ok(); // RAMWR
-        self.dc.set_high();
-        self.spi.write(bytes).ok(); // chunked through the DMA buffer
-        self.cs.set_high();
-    }
-}
-
 // ------------------------------------------------------- line diffing ---
 const LINES: usize = gfx::H as usize;
 
@@ -137,27 +71,39 @@ fn line_hash(line: &[u16]) -> u32 {
     h
 }
 
-/// Push only the line runs whose hash changed. Small gaps between dirty runs
-/// are merged to save on window-setup overhead.
-fn flush_changed(
-    panel: &mut Panel<'_>,
-    fb: &[u16],
-    hashes: &mut [u32; LINES],
-    force: bool,
-) -> usize {
+/// Line runs (first, last) that changed since the last sent frame.
+struct Runs {
+    n: usize,
+    r: [(u16, u16); 32],
+}
+
+/// Hash every line of `fb`, update `hashes`, and collect the dirty runs.
+/// Small gaps between dirty runs are merged to save window-setup overhead.
+fn dirty_runs(fb: &[u16], hashes: &mut [u32; LINES], force: bool) -> Runs {
     let w = gfx::W as usize;
-    let mut sent = 0;
+    let mut out = Runs {
+        n: 0,
+        r: [(0, 0); 32],
+    };
+    let mut push = |a: usize, b: usize| {
+        if out.n == out.r.len() {
+            // out of slots: extend the last run instead
+            out.r[out.n - 1].1 = b as u16;
+        } else {
+            out.r[out.n] = (a as u16, b as u16);
+            out.n += 1;
+        }
+    };
     let mut run: Option<(usize, usize)> = None;
-    for y in 0..LINES {
+    for (y, hash) in hashes.iter_mut().enumerate() {
         let h = line_hash(&fb[y * w..(y + 1) * w]);
-        let dirty = force || h != hashes[y];
-        hashes[y] = h;
+        let dirty = force || h != *hash;
+        *hash = h;
         if dirty {
             run = match run {
                 Some((a, b)) if y <= b + 4 => Some((a, y)),
                 Some((a, b)) => {
-                    panel.flush_lines(fb, a as u16, b as u16);
-                    sent += b - a + 1;
+                    push(a, b);
                     Some((y, y))
                 }
                 None => Some((y, y)),
@@ -165,10 +111,17 @@ fn flush_changed(
         }
     }
     if let Some((a, b)) = run {
-        panel.flush_lines(fb, a as u16, b as u16);
-        sent += b - a + 1;
+        push(a, b);
     }
-    sent
+    out
+}
+
+/// Framebuffer lines `y0..=y1` as raw bytes (pixels are stored big-endian).
+fn line_bytes(fb: &[u16], y0: u16, y1: u16) -> &[u8] {
+    let w = gfx::W as usize;
+    let px = &fb[y0 as usize * w..(y1 as usize + 1) * w];
+    // SAFETY: plain u16 slice viewed as bytes, same lifetime and length*2.
+    unsafe { core::slice::from_raw_parts(px.as_ptr() as *const u8, px.len() * 2) }
 }
 
 // -------------------------------------------------------------- input ---
@@ -205,8 +158,10 @@ impl Joystick<'_> {
 }
 
 // --------------------------------------------------------------- main ---
-// Const-initialised in .bss, handed out once (no 109 KB copy on the stack).
-static FRAMEBUFFER: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
+// Two framebuffers for double buffering (2 x 109 KB). Const-initialised in
+// .bss and handed out once, so they are never copied through the stack.
+static FB_A: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
+static FB_B: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
 static LINE_HASHES: ConstStaticCell<[u32; LINES]> = ConstStaticCell::new([0; LINES]);
 
 #[allow(
@@ -232,7 +187,6 @@ async fn main(spawner: Spawner) -> ! {
     // Wi-Fi from the template is not started: the game doesn't need it.
     let _ = spawner;
 
-    let delay = Delay::new();
     println!("Glowmaze booting");
 
     // Joystick: 7 inputs with internal pull-ups.
@@ -251,9 +205,9 @@ async fn main(spawner: Spawner) -> ! {
     let out = OutputConfig::default();
     let cs = Output::new(p.GPIO8, Level::High, out);
     let dc = Output::new(p.GPIO9, Level::High, out);
-    let mut res = Output::new(p.GPIO10, Level::High, out);
+    let res = Output::new(p.GPIO10, Level::High, out);
 
-    // SPI2 + DMA, write-only. The TX buffer is the copy buffer that
+    // SPI2 + DMA, write-only, async. The TX buffer is the copy buffer that
     // framebuffer lines are streamed through.
     let dma_rx = dma_rx_buffer!(32).unwrap();
     let dma_tx = dma_tx_buffer!(32_000).unwrap();
@@ -267,10 +221,18 @@ async fn main(spawner: Spawner) -> ! {
     .with_sck(p.GPIO12)
     .with_mosi(p.GPIO11)
     .with_dma(p.DMA_CH0)
-    .with_buffers(dma_rx, dma_tx);
-
-    let mut panel = Panel { spi, dc, cs };
-    panel.init(&mut res, &delay);
+    .with_buffers(dma_rx, dma_tx)
+    .into_async();
+    let spi_dev = ExclusiveDevice::new(spi, cs, Delay).unwrap();
+    let di = SpiInterface::new(spi_dev, dc);
+    let mut display = Builder::new(ST7789, di)
+        .display_size(gfx::W as u16, gfx::H as u16)
+        .display_offset(pins::TFT_COL_OFFSET, pins::TFT_ROW_OFFSET)
+        .invert_colors(ColorInversion::Inverted) // IPS panels need inversion on
+        .reset_pin(res)
+        .init(&mut Delay)
+        .await
+        .unwrap();
 
     // Backlight on GPIO13 via LEDC PWM.
     let mut ledc = Ledc::new(p.LEDC);
@@ -291,12 +253,14 @@ async fn main(spawner: Spawner) -> ! {
     })
     .unwrap();
 
-    let fb_mem: &'static mut [u16; gfx::FB_LEN] = FRAMEBUFFER.take();
+    let mut front: &'static mut [u16; gfx::FB_LEN] = FB_A.take();
+    let mut back: &'static mut [u16; gfx::FB_LEN] = FB_B.take();
     let hashes: &'static mut [u32; LINES] = LINE_HASHES.take();
 
     let mut game = Game::new();
     game.init();
     game.seed(Instant::now().as_micros() as u32);
+    game.render(&mut Fb::new(&mut front[..]));
 
     // Fixed 60 Hz game clock. When a frame takes longer than 16.7 ms (e.g.
     // while the camera scrolls and the whole screen is resent), the game
@@ -321,12 +285,28 @@ async fn main(spawner: Spawner) -> ! {
         if Instant::now() >= next {
             next = Instant::now(); // far behind (e.g. debugger): resync
         }
-        {
-            let mut fb = Fb::new(&mut fb_mem[..]);
-            game.render(&mut fb);
-        }
-        stats_lines += flush_changed(&mut panel, &fb_mem[..], hashes, first);
+        // `front` holds the last rendered frame. Stream its changed lines out
+        // over DMA while the CPU renders the new game state into `back`.
+        let runs = dirty_runs(&front[..], hashes, first);
         first = false;
+        let shown = &front[..];
+        let send = async {
+            for &(a, b) in &runs.r[..runs.n] {
+                display
+                    .show_raw_data(0, a, gfx::W as u16, b - a + 1, line_bytes(shown, a, b))
+                    .await
+                    .ok();
+            }
+        };
+        let draw = async {
+            game.render(&mut Fb::new(&mut back[..]));
+        };
+        join(send, draw).await;
+        core::mem::swap(&mut front, &mut back);
+        stats_lines += runs.r[..runs.n]
+            .iter()
+            .map(|&(a, b)| (b - a + 1) as usize)
+            .sum::<usize>();
 
         stats_frames += 1;
         if stats_t.elapsed().as_millis() >= 5000 {
