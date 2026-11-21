@@ -93,13 +93,12 @@ impl Maze {
 
     pub fn reset(&mut self) {
         self.sparks_left = 0;
-        for r in 0..ROWS {
-            for c in 0..COLS {
-                let cell = Cell::from_byte(LAYOUT[r][c]);
-                if matches!(cell, Cell::Spark | Cell::Orb) {
+        for (row, layout_row) in self.cells.iter_mut().zip(LAYOUT.iter()) {
+            for (cell, &b) in row.iter_mut().zip(layout_row.iter()) {
+                *cell = Cell::from_byte(b);
+                if matches!(*cell, Cell::Spark | Cell::Orb) {
                     self.sparks_left += 1;
                 }
-                self.cells[r][c] = cell;
             }
         }
     }

@@ -565,7 +565,7 @@ impl Game {
         if s.state == ShadeState::Eaten {
             return maze::NEST_EXIT;
         }
-        let scatter = self.mode_idx < MODES.len() && self.mode_idx % 2 == 0;
+        let scatter = self.mode_idx < MODES.len() && self.mode_idx.is_multiple_of(2);
         if scatter {
             return SCATTER_CORNERS[i];
         }
@@ -757,7 +757,6 @@ impl Game {
         match self.phase {
             Phase::Title => {
                 self.draw_title(fb);
-                return;
             }
             Phase::Ready(_) => {
                 self.draw_actors(fb, true);
@@ -800,7 +799,7 @@ impl Game {
         } else {
             (pal::WALL, pal::WALL_EDGE)
         };
-        let blink = (self.t / 12) % 2 == 0;
+        let blink = (self.t / 12).is_multiple_of(2);
         for r in 0..ROWS as i32 {
             for c in 0..COLS as i32 {
                 let x = MAZE_X + c * TILE;
@@ -907,13 +906,13 @@ impl Game {
 
     fn draw_glim(&self, fb: &mut Fb) {
         let (x, y) = self.player.px();
-        let flap = self.moving && (self.t / 4) % 2 == 0;
+        let flap = self.moving && (self.t / 4).is_multiple_of(2);
         let art = if flap { &gfx::GLIM_A } else { &gfx::GLIM_B };
         let (dx, dy) = self.player.dir.delta();
         for wrap in [0, -(COLS as i32) * TILE, COLS as i32 * TILE] {
             let sx = MAZE_X + x + wrap - 4;
             let sy = MAZE_Y + y - 4;
-            if sx < -9 || sx > gfx::W {
+            if !(-9..=gfx::W).contains(&sx) {
                 continue;
             }
             fb.sprite(sx, sy, art, glim_colors);
@@ -926,8 +925,9 @@ impl Game {
     fn draw_shade(&self, fb: &mut Fb, i: usize) {
         let s = &self.shades[i];
         let (x, y) = s.m.px();
-        let flicker = (self.t / 8 + i as u32) % 2 == 0;
-        let ending = self.fright > 0 && self.fright < FPS * 2 && (self.fright / 10) % 2 == 0;
+        let flicker = (self.t / 8 + i as u32).is_multiple_of(2);
+        let ending =
+            self.fright > 0 && self.fright < FPS * 2 && (self.fright / 10).is_multiple_of(2);
         let body = if s.scared {
             if ending {
                 pal::SCARED_FLASH
@@ -954,7 +954,7 @@ impl Game {
         for wrap in [0, -(COLS as i32) * TILE, COLS as i32 * TILE] {
             let sx = MAZE_X + x + wrap - 4;
             let sy = MAZE_Y + y - 4;
-            if sx < -9 || sx > gfx::W {
+            if !(-9..=gfx::W).contains(&sx) {
                 continue;
             }
             fb.sprite(sx, sy, art, |ch| match ch {
@@ -1031,7 +1031,7 @@ impl Game {
             fb.sprite(
                 34,
                 y,
-                if (self.t / 8 + i as u32) % 2 == 0 {
+                if (self.t / 8 + i as u32).is_multiple_of(2) {
                     &gfx::SHADE_A
                 } else {
                     &gfx::SHADE_B
@@ -1056,7 +1056,7 @@ impl Game {
         y += 12;
         fb.text(52, y, "SHADE 200+", 1, pal::TEXT);
 
-        if (self.t / 30) % 2 == 0 {
+        if (self.t / 30).is_multiple_of(2) {
             fb.text_centered(85, top + 196, "PRESS MID", 2, pal::ACCENT);
         }
     }
@@ -1079,10 +1079,6 @@ impl Default for Game {
 
 // --------------------------------------------------------- preview hooks --
 impl Game {
-    pub fn is_title(&self) -> bool {
-        self.phase == Phase::Title
-    }
-
     /// A hand-placed mid-game scene, used by the PC preview renderer.
     /// `scared` shows the shades in their frightened colours.
     pub fn demo_scene(&mut self, scared: bool) {
