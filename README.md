@@ -19,7 +19,7 @@ The screenshots come from `preview/`. It builds the firmware's own `maze.rs`, `g
 | Display | RES | GPIO10 |
 | Display | DC | GPIO9 |
 | Display | CS | GPIO8 |
-| Display | BLK | GPIO13 (LEDC PWM) |
+| Display | BLK | GPIO13 (held high) |
 | Joystick | COM | GND |
 | Joystick | UP | GPIO1 |
 | Joystick | DWN | GPIO2 |
@@ -55,7 +55,6 @@ If your joystick is mounted rotated, change `JOY_ROTATION` in `src/pins.rs`.
 |---|---|---|
 | `SPEED_PERCENT` | `src/game.rs` | Overall speed of Glim and the shades. 100 is the original tempo and the default is 60. |
 | `SCALE` | `src/game.rs` | 2 is zoomed with a scrolling camera. 1 shows the whole maze at once. |
-| `BACKLIGHT_PCT` | `src/pins.rs` | Backlight PWM duty, 0 to 100 |
 | `SPI_MHZ` | `src/pins.rs` | Display SPI clock. 80 is the default; use 40 if the panel shows garbage. |
 
 ## Build and flash
@@ -93,7 +92,7 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.2 w
 
 ```
 src/
-  bin/main.rs   hardware: lcd-async display over SPI DMA, joystick, backlight PWM
+  bin/main.rs   hardware: lcd-async display over SPI DMA, joystick, backlight
   game.rs       game rules, shade AI, rendering into the framebuffer
   maze.rs       the 21x35 maze layout
   gfx.rs        framebuffer, palette, 3x5 font, sprites

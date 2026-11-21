@@ -15,7 +15,7 @@
 //! | TFT RES         | 10   | 10        |
 //! | TFT DC          | 9    | 9         |
 //! | TFT CS          | 8    | 8         |
-//! | TFT BLK (PWM)   | 13   | 13        |
+//! | TFT BLK (high)  | 13   | 13        |
 //! | Joy UP          | 1    | 1         |
 //! | Joy DWN         | 2    | 2         |
 //! | Joy LFT         | 3    | 3         |
@@ -34,8 +34,6 @@ pub const TFT_ROW_OFFSET: u16 = 0;
 /// SPI clock. 80 MHz sends a full scrolling frame in ~11 ms, inside one
 /// panel refresh, which keeps tearing down. Drop to 40 if you see garbage.
 pub const SPI_MHZ: u32 = 80;
-/// Backlight brightness 0..=100 %.
-pub const BACKLIGHT_PCT: u8 = 100;
 /// Set if your joystick is mounted rotated: swaps the four directions
 /// (0 = as labelled, 1 = 90° cw, 2 = 180°, 3 = 90° ccw).
 pub const JOY_ROTATION: u8 = 0;

@@ -5,6 +5,9 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-21
 
+### Changed (backlight)
+- The backlight pin (GPIO13) is now simply held high. Removed the LEDC PWM code and the `BACKLIGHT_PCT` setting.
+
 ### Changed (single framebuffer, #9)
 - Rendering now matches the `lcd-async` ST7789 example: one framebuffer, drawn each frame and sent whole with a single `show_raw_data` call. Removed double buffering and per-line change detection, and dropped the `embassy-futures` dependency.
 - At `BACKLIGHT_PCT = 100` the backlight pin is now driven fully high instead of through LEDC PWM, for maximum brightness.
