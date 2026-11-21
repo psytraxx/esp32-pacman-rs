@@ -5,14 +5,8 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-21
 
-### Changed (calmer display)
-- The backlight at 100 % is now a plain high GPIO with no PWM. LEDC PWM is only used below 100 %.
-- Calmer animations to cut perceived flicker:
-  - Orbs no longer blink off. Their glow ring pulses slowly instead.
-  - Glim's wings flap and the shades animate about 2.5x slower.
-  - The title logo has a steady colour instead of colour cycling.
-  - "PRESS MID" stays on 3 s out of every 4.
-- Added `FULL_FRAME_UPDATES` in `src/pins.rs`. When it is `true`, every frame is sent whole in one `show_raw_data` call, like the lcd-async example, instead of only the changed lines.
+### Changed (single framebuffer, #9)
+- Rendering now matches the `lcd-async` ST7789 example: one framebuffer, drawn each frame and sent whole with a single `show_raw_data` call. Removed double buffering and per-line change detection, and dropped the `embassy-futures` dependency.
 
 ### Changed (double buffering)
 - The display driver is now [`lcd-async`](https://github.com/okhsunrog/lcd-async) (ST7789 model) over async SPI DMA, replacing the hand-written blocking driver.

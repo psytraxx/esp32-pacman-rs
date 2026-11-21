@@ -39,8 +39,3 @@ pub const BACKLIGHT_PCT: u8 = 100;
 /// Set if your joystick is mounted rotated: swaps the four directions
 /// (0 = as labelled, 1 = 90° cw, 2 = 180°, 3 = 90° ccw).
 pub const JOY_ROTATION: u8 = 0;
-
-/// Debug/compare switch: `true` sends the whole 170x320 frame every frame in
-/// one `show_raw_data` call (exactly like the lcd-async example) instead of
-/// only the changed lines. Costs ~11 ms of SPI per frame at 80 MHz.
-pub const FULL_FRAME_UPDATES: bool = false;

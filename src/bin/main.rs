@@ -2,11 +2,9 @@
 //!
 //! Display: ST7789 driven by `lcd-async` over async SPI DMA.
 //!
-//! Rendering is **double buffered**: two 170x320 RGB565 framebuffers live in
-//! internal RAM. While the changed lines of the finished frame stream out via
-//! DMA, the CPU renders the next frame into the other buffer; then they swap.
-//! Each line is hashed so only lines that changed since the last sent frame
-//! go over the bus.
+//! Rendering follows the `lcd-async` ST7789 example: one 170x320 RGB565
+//! framebuffer in internal RAM. Each frame the game is drawn into it, then the
+//! whole frame is sent to the panel with a single `show_raw_data` call.
 #![no_std]
 #![no_main]
 #![deny(
@@ -17,7 +15,6 @@
 #![deny(clippy::large_stack_frames)]
 
 use embassy_executor::Spawner;
-use embassy_futures::join::join;
 use embassy_time::{Delay, Duration, Instant, Timer};
 use embedded_hal_bus::spi::ExclusiveDevice;
 use esp_hal::{
@@ -58,70 +55,11 @@ extern crate alloc;
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
-// ------------------------------------------------------- line diffing ---
-const LINES: usize = gfx::H as usize;
-
-fn line_hash(line: &[u16]) -> u32 {
-    // FNV-1a over 32-bit words – cheap and plenty for change detection.
-    let mut h: u32 = 0x811c_9dc5;
-    for pair in line.chunks_exact(2) {
-        h ^= (pair[0] as u32) << 16 | pair[1] as u32;
-        h = h.wrapping_mul(0x0100_0193);
-    }
-    h
-}
-
-/// Line runs (first, last) that changed since the last sent frame.
-struct Runs {
-    n: usize,
-    r: [(u16, u16); 32],
-}
-
-/// Hash every line of `fb`, update `hashes`, and collect the dirty runs.
-/// Small gaps between dirty runs are merged to save window-setup overhead.
-fn dirty_runs(fb: &[u16], hashes: &mut [u32; LINES], force: bool) -> Runs {
-    let w = gfx::W as usize;
-    let mut out = Runs {
-        n: 0,
-        r: [(0, 0); 32],
-    };
-    let mut push = |a: usize, b: usize| {
-        if out.n == out.r.len() {
-            // out of slots: extend the last run instead
-            out.r[out.n - 1].1 = b as u16;
-        } else {
-            out.r[out.n] = (a as u16, b as u16);
-            out.n += 1;
-        }
-    };
-    let mut run: Option<(usize, usize)> = None;
-    for (y, hash) in hashes.iter_mut().enumerate() {
-        let h = line_hash(&fb[y * w..(y + 1) * w]);
-        let dirty = force || h != *hash;
-        *hash = h;
-        if dirty {
-            run = match run {
-                Some((a, b)) if y <= b + 4 => Some((a, y)),
-                Some((a, b)) => {
-                    push(a, b);
-                    Some((y, y))
-                }
-                None => Some((y, y)),
-            };
-        }
-    }
-    if let Some((a, b)) = run {
-        push(a, b);
-    }
-    out
-}
-
-/// Framebuffer lines `y0..=y1` as raw bytes (pixels are stored big-endian).
-fn line_bytes(fb: &[u16], y0: u16, y1: u16) -> &[u8] {
-    let w = gfx::W as usize;
-    let px = &fb[y0 as usize * w..(y1 as usize + 1) * w];
+// --------------------------------------------------------- framebuffer ---
+/// The framebuffer as raw bytes (pixels are already stored big-endian).
+fn fb_bytes(fb: &[u16]) -> &[u8] {
     // SAFETY: plain u16 slice viewed as bytes, same lifetime and length*2.
-    unsafe { core::slice::from_raw_parts(px.as_ptr() as *const u8, px.len() * 2) }
+    unsafe { core::slice::from_raw_parts(fb.as_ptr() as *const u8, fb.len() * 2) }
 }
 
 // -------------------------------------------------------------- input ---
@@ -158,11 +96,9 @@ impl Joystick<'_> {
 }
 
 // --------------------------------------------------------------- main ---
-// Two framebuffers for double buffering (2 x 109 KB). Const-initialised in
-// .bss and handed out once, so they are never copied through the stack.
-static FB_A: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
-static FB_B: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
-static LINE_HASHES: ConstStaticCell<[u32; LINES]> = ConstStaticCell::new([0; LINES]);
+// One framebuffer (109 KB), like the lcd-async example. Const-initialised in
+// .bss and handed out once, so it is never copied through the stack.
+static FRAMEBUFFER: ConstStaticCell<[u16; gfx::FB_LEN]> = ConstStaticCell::new([0; gfx::FB_LEN]);
 
 #[allow(
     clippy::large_stack_frames,
@@ -234,53 +170,37 @@ async fn main(spawner: Spawner) -> ! {
         .await
         .unwrap();
 
-    // Backlight on GPIO13. At 100 % it is a plain high output (no PWM at
-    // all, so it can't contribute any flicker); below that, LEDC PWM.
-    let bl_pin = p.GPIO13;
+    // Backlight on GPIO13 via LEDC PWM.
     let mut ledc = Ledc::new(p.LEDC);
     ledc.set_global_slow_clock(LSGlobalClkSource::APBClk);
     let mut bl_timer = ledc.timer::<LowSpeed>(timer::Number::Timer0);
-    let _bl_full;
-    let mut _bl_pwm;
-    if pins::BACKLIGHT_PCT >= 100 {
-        _bl_full = Some(Output::new(bl_pin, Level::High, out));
-    } else {
-        _bl_full = None;
-        bl_timer
-            .configure(timer::config::Config {
-                duty: timer::config::Duty::Duty8Bit,
-                clock_source: timer::LSClockSource::APBClk,
-                frequency: Rate::from_khz(20),
-            })
-            .unwrap();
-        _bl_pwm = ledc.channel(channel::Number::Channel0, bl_pin);
-        _bl_pwm
-            .configure(channel::config::Config {
-                timer: &bl_timer,
-                duty_pct: pins::BACKLIGHT_PCT,
-                drive_mode: DriveMode::PushPull,
-            })
-            .unwrap();
-    }
+    bl_timer
+        .configure(timer::config::Config {
+            duty: timer::config::Duty::Duty8Bit,
+            clock_source: timer::LSClockSource::APBClk,
+            frequency: Rate::from_khz(20),
+        })
+        .unwrap();
+    let mut bl = ledc.channel(channel::Number::Channel0, p.GPIO13);
+    bl.configure(channel::config::Config {
+        timer: &bl_timer,
+        duty_pct: pins::BACKLIGHT_PCT,
+        drive_mode: DriveMode::PushPull,
+    })
+    .unwrap();
 
-    let mut front: &'static mut [u16; gfx::FB_LEN] = FB_A.take();
-    let mut back: &'static mut [u16; gfx::FB_LEN] = FB_B.take();
-    let hashes: &'static mut [u32; LINES] = LINE_HASHES.take();
+    let fb: &'static mut [u16; gfx::FB_LEN] = FRAMEBUFFER.take();
 
     let mut game = Game::new();
     game.init();
     game.seed(Instant::now().as_micros() as u32);
-    game.render(&mut Fb::new(&mut front[..]));
 
-    // Fixed 60 Hz game clock. When a frame takes longer than 16.7 ms (e.g.
-    // while the camera scrolls and the whole screen is resent), the game
-    // catches up with extra logic steps, so play speed never depends on the
+    // Fixed 60 Hz game clock. When a frame takes longer than 16.7 ms, the
+    // game catches up with extra logic steps, so play speed never depends on the
     // frame rate.
     let step = Duration::from_micros(1_000_000 / FPS as u64);
     let mut next = Instant::now();
-    let mut first = true;
     let mut stats_frames = 0u32;
-    let mut stats_lines = 0usize;
     let mut stats_t = Instant::now();
 
     loop {
@@ -295,38 +215,17 @@ async fn main(spawner: Spawner) -> ! {
         if Instant::now() >= next {
             next = Instant::now(); // far behind (e.g. debugger): resync
         }
-        // `front` holds the last rendered frame. Stream its changed lines out
-        // over DMA while the CPU renders the new game state into `back`.
-        let runs = dirty_runs(&front[..], hashes, first || pins::FULL_FRAME_UPDATES);
-        first = false;
-        let shown = &front[..];
-        let send = async {
-            for &(a, b) in &runs.r[..runs.n] {
-                display
-                    .show_raw_data(0, a, gfx::W as u16, b - a + 1, line_bytes(shown, a, b))
-                    .await
-                    .ok();
-            }
-        };
-        let draw = async {
-            game.render(&mut Fb::new(&mut back[..]));
-        };
-        join(send, draw).await;
-        core::mem::swap(&mut front, &mut back);
-        stats_lines += runs.r[..runs.n]
-            .iter()
-            .map(|&(a, b)| (b - a + 1) as usize)
-            .sum::<usize>();
+        // Draw the frame, then send all of it in one transfer.
+        game.render(&mut Fb::new(&mut fb[..]));
+        display
+            .show_raw_data(0, 0, gfx::W as u16, gfx::H as u16, fb_bytes(&fb[..]))
+            .await
+            .ok();
 
         stats_frames += 1;
         if stats_t.elapsed().as_millis() >= 5000 {
-            println!(
-                "fps {}  avg lines/frame {}",
-                stats_frames / 5,
-                stats_lines / stats_frames.max(1) as usize
-            );
+            println!("fps {}", stats_frames / 5);
             stats_frames = 0;
-            stats_lines = 0;
             stats_t = Instant::now();
         }
     }
