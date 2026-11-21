@@ -7,6 +7,7 @@ All notable changes to this project, newest first. Each entry is dated
 
 ### Changed (single framebuffer, #9)
 - Rendering now matches the `lcd-async` ST7789 example: one framebuffer, drawn each frame and sent whole with a single `show_raw_data` call. Removed double buffering and per-line change detection, and dropped the `embassy-futures` dependency.
+- At `BACKLIGHT_PCT = 100` the backlight pin is now driven fully high instead of through LEDC PWM, for maximum brightness.
 
 ### Changed (double buffering)
 - The display driver is now [`lcd-async`](https://github.com/okhsunrog/lcd-async) (ST7789 model) over async SPI DMA, replacing the hand-written blocking driver.
