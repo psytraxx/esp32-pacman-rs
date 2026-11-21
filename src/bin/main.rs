@@ -99,8 +99,14 @@ impl Panel<'_> {
         let x1 = x0 + gfx::W as u16 - 1;
         let ya = y0 + pins::TFT_ROW_OFFSET;
         let yb = y1 + pins::TFT_ROW_OFFSET;
-        self.cmd(0x2A, &[(x0 >> 8) as u8, x0 as u8, (x1 >> 8) as u8, x1 as u8]);
-        self.cmd(0x2B, &[(ya >> 8) as u8, ya as u8, (yb >> 8) as u8, yb as u8]);
+        self.cmd(
+            0x2A,
+            &[(x0 >> 8) as u8, x0 as u8, (x1 >> 8) as u8, x1 as u8],
+        );
+        self.cmd(
+            0x2B,
+            &[(ya >> 8) as u8, ya as u8, (yb >> 8) as u8, yb as u8],
+        );
 
         let start = y0 as usize * gfx::W as usize;
         let end = (y1 as usize + 1) * gfx::W as usize;
@@ -132,7 +138,12 @@ fn line_hash(line: &[u16]) -> u32 {
 
 /// Push only the line runs whose hash changed. Small gaps between dirty runs
 /// are merged to save on window-setup overhead.
-fn flush_changed(panel: &mut Panel<'_>, fb: &[u16], hashes: &mut [u32; LINES], force: bool) -> usize {
+fn flush_changed(
+    panel: &mut Panel<'_>,
+    fb: &[u16],
+    hashes: &mut [u32; LINES],
+    force: bool,
+) -> usize {
     let w = gfx::W as usize;
     let mut sent = 0;
     let mut run: Option<(usize, usize)> = None;
@@ -173,7 +184,12 @@ struct Joystick<'d> {
 impl Joystick<'_> {
     fn read(&self) -> Pad {
         // active low: COM is wired to GND
-        let mut d = [self.up.is_low(), self.right.is_low(), self.down.is_low(), self.left.is_low()];
+        let mut d = [
+            self.up.is_low(),
+            self.right.is_low(),
+            self.down.is_low(),
+            self.left.is_low(),
+        ];
         d.rotate_right(pins::JOY_ROTATION as usize % 4);
         Pad {
             up: d[0],

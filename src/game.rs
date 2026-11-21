@@ -2,8 +2,8 @@
 //! the firmware feeds it an [`Input`] at 60 Hz and lets it draw into a
 //! framebuffer; the PC preview tool uses the very same code.
 
-use crate::gfx::{self, pal, Fb};
-use crate::maze::{self, Cell, Maze, COLS, ROWS, TILE};
+use crate::gfx::{self, Fb, pal};
+use crate::maze::{self, COLS, Cell, Maze, ROWS, TILE};
 
 /// Screen position of the maze's top-left corner.
 pub const MAZE_X: i32 = 1;
@@ -213,13 +213,29 @@ impl Game {
             t: 0,
             play_t: 0,
             rng: 0x1234_5678,
-            prev: Input { up: false, down: false, left: false, right: false, mid: false, set: false, rst: false },
-            player: Mover { x: 0, y: 0, dir: Dir::Left },
+            prev: Input {
+                up: false,
+                down: false,
+                left: false,
+                right: false,
+                mid: false,
+                set: false,
+                rst: false,
+            },
+            player: Mover {
+                x: 0,
+                y: 0,
+                dir: Dir::Left,
+            },
             want: Dir::Left,
             moving: false,
             stall: 0,
             shades: [Shade {
-                m: Mover { x: 0, y: 0, dir: Dir::Left },
+                m: Mover {
+                    x: 0,
+                    y: 0,
+                    dir: Dir::Left,
+                },
                 state: ShadeState::Nest,
                 scared: false,
                 last_decision: (-1, -1),
@@ -268,11 +284,19 @@ impl Game {
             let m = if i == 0 {
                 Mover::at(ec, er, Dir::Left)
             } else {
-                Mover::at(maze::NEST_LEFT + i as i32, maze::NEST_ROW, if i % 2 == 0 { Dir::Left } else { Dir::Right })
+                Mover::at(
+                    maze::NEST_LEFT + i as i32,
+                    maze::NEST_ROW,
+                    if i % 2 == 0 { Dir::Left } else { Dir::Right },
+                )
             };
             self.shades[i] = Shade {
                 m,
-                state: if i == 0 { ShadeState::Roam } else { ShadeState::Nest },
+                state: if i == 0 {
+                    ShadeState::Roam
+                } else {
+                    ShadeState::Nest
+                },
                 scared: false,
                 last_decision: (-1, -1),
                 release_at: release_gap * i as u32,
@@ -305,10 +329,18 @@ impl Game {
         self.prev = inp;
         self.t = self.t.wrapping_add(1);
 
-        if inp.up { self.want = Dir::Up; }
-        if inp.down { self.want = Dir::Down; }
-        if inp.left { self.want = Dir::Left; }
-        if inp.right { self.want = Dir::Right; }
+        if inp.up {
+            self.want = Dir::Up;
+        }
+        if inp.down {
+            self.want = Dir::Down;
+        }
+        if inp.left {
+            self.want = Dir::Left;
+        }
+        if inp.right {
+            self.want = Dir::Right;
+        }
 
         if rst {
             self.best = self.best.max(self.score);
@@ -327,7 +359,11 @@ impl Game {
                 }
             }
             Phase::Ready(n) => {
-                self.phase = if n <= 1 { Phase::Play } else { Phase::Ready(n - 1) };
+                self.phase = if n <= 1 {
+                    Phase::Play
+                } else {
+                    Phase::Ready(n - 1)
+                };
             }
             Phase::Play => {
                 if set || (self.paused && mid) {
@@ -544,7 +580,11 @@ impl Game {
             2 => {
                 let (sc, sr) = s.m.tile();
                 let d2 = (sc - pc).pow(2) + (sr - pr).pow(2);
-                if d2 > 64 { (pc, pr) } else { SCATTER_CORNERS[2] }
+                if d2 > 64 {
+                    (pc, pr)
+                } else {
+                    SCATTER_CORNERS[2]
+                }
             }
             // Dusk: guards the orb closest to you, then hunts.
             _ => {
@@ -648,7 +688,10 @@ impl Game {
                 continue;
             }
             let (dx, dy) = d.delta();
-            if matches!(self.maze.get(c + dx, r + dy), Cell::Wall | Cell::Door | Cell::Nest) {
+            if matches!(
+                self.maze.get(c + dx, r + dy),
+                Cell::Wall | Cell::Door | Cell::Nest
+            ) {
                 continue;
             }
             opts[n] = d;
@@ -752,7 +795,11 @@ impl Game {
     }
 
     fn draw_maze(&self, fb: &mut Fb, flash: bool) {
-        let (fill, edge) = if flash { (pal::WALL_EDGE, pal::TEXT) } else { (pal::WALL, pal::WALL_EDGE) };
+        let (fill, edge) = if flash {
+            (pal::WALL_EDGE, pal::TEXT)
+        } else {
+            (pal::WALL, pal::WALL_EDGE)
+        };
         let blink = (self.t / 12) % 2 == 0;
         for r in 0..ROWS as i32 {
             for c in 0..COLS as i32 {
@@ -769,15 +816,31 @@ impl Game {
                             !matches!(self.maze.get(cc, rr), Cell::Wall)
                         };
                         fb.rect(x, y, TILE, TILE, fill);
-                        if open(0, -1) { fb.rect(x, y, TILE, 1, edge); }
-                        if open(0, 1) { fb.rect(x, y + TILE - 1, TILE, 1, edge); }
-                        if open(-1, 0) { fb.rect(x, y, 1, TILE, edge); }
-                        if open(1, 0) { fb.rect(x + TILE - 1, y, 1, TILE, edge); }
+                        if open(0, -1) {
+                            fb.rect(x, y, TILE, 1, edge);
+                        }
+                        if open(0, 1) {
+                            fb.rect(x, y + TILE - 1, TILE, 1, edge);
+                        }
+                        if open(-1, 0) {
+                            fb.rect(x, y, 1, TILE, edge);
+                        }
+                        if open(1, 0) {
+                            fb.rect(x + TILE - 1, y, 1, TILE, edge);
+                        }
                         // diagonal-only openings get a corner dot for a rounded look
-                        if open(-1, -1) && !open(-1, 0) && !open(0, -1) { fb.set(x, y, edge); }
-                        if open(1, -1) && !open(1, 0) && !open(0, -1) { fb.set(x + TILE - 1, y, edge); }
-                        if open(-1, 1) && !open(-1, 0) && !open(0, 1) { fb.set(x, y + TILE - 1, edge); }
-                        if open(1, 1) && !open(1, 0) && !open(0, 1) { fb.set(x + TILE - 1, y + TILE - 1, edge); }
+                        if open(-1, -1) && !open(-1, 0) && !open(0, -1) {
+                            fb.set(x, y, edge);
+                        }
+                        if open(1, -1) && !open(1, 0) && !open(0, -1) {
+                            fb.set(x + TILE - 1, y, edge);
+                        }
+                        if open(-1, 1) && !open(-1, 0) && !open(0, 1) {
+                            fb.set(x, y + TILE - 1, edge);
+                        }
+                        if open(1, 1) && !open(1, 0) && !open(0, 1) {
+                            fb.set(x + TILE - 1, y + TILE - 1, edge);
+                        }
                     }
                     Cell::Door => {
                         fb.rect(x, y + 3, TILE, 2, pal::DOOR);
@@ -804,7 +867,13 @@ impl Game {
     fn draw_hud(&self, fb: &mut Fb) {
         fb.text(3, 2, "SCORE", 1, pal::TEXT_DIM);
         fb.number(3, 9, self.score, 1, 2, pal::TEXT);
-        fb.text(167 - gfx::text_width("BEST", 1), 2, "BEST", 1, pal::TEXT_DIM);
+        fb.text(
+            167 - gfx::text_width("BEST", 1),
+            2,
+            "BEST",
+            1,
+            pal::TEXT_DIM,
+        );
         let mut buf = [b' '; 10];
         let s = gfx::fmt_u32(self.best, 1, &mut buf);
         fb.text(167 - gfx::text_width(s, 2), 9, s, 2, pal::ACCENT);
@@ -818,7 +887,13 @@ impl Game {
             fb.sprite(4 + i * 12, y, &gfx::GLIM_B, glim_colors);
         }
         let label = "GLOWMAZE";
-        fb.text(167 - gfx::text_width(label, 1), y + 2, label, 1, pal::TEXT_DIM);
+        fb.text(
+            167 - gfx::text_width(label, 1),
+            y + 2,
+            label,
+            1,
+            pal::TEXT_DIM,
+        );
     }
 
     fn draw_actors(&self, fb: &mut Fb, with_player: bool) {
@@ -854,7 +929,11 @@ impl Game {
         let flicker = (self.t / 8 + i as u32) % 2 == 0;
         let ending = self.fright > 0 && self.fright < FPS * 2 && (self.fright / 10) % 2 == 0;
         let body = if s.scared {
-            if ending { pal::SCARED_FLASH } else { pal::SCARED }
+            if ending {
+                pal::SCARED_FLASH
+            } else {
+                pal::SCARED
+            }
         } else {
             SHADE_COLORS[i]
         };
@@ -866,7 +945,11 @@ impl Game {
         } else {
             &gfx::SHADE_B
         };
-        let eye = if s.scared { pal::SCARED_FLASH } else { pal::EYE_WHITE };
+        let eye = if s.scared {
+            pal::SCARED_FLASH
+        } else {
+            pal::EYE_WHITE
+        };
         let (dx, dy) = s.m.dir.delta();
         for wrap in [0, -(COLS as i32) * TILE, COLS as i32 * TILE] {
             let sx = MAZE_X + x + wrap - 4;
@@ -905,8 +988,21 @@ impl Game {
         } else {
             // burst of sparks drifting outwards and fading
             let rad = (k - 30) / 3;
-            let c = if k < 70 { pal::GLIM_GLOW } else { pal::GLIM_BODY };
-            const DIRS: [(i32, i32); 8] = [(2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, 1), (1, -1), (-1, -1)];
+            let c = if k < 70 {
+                pal::GLIM_GLOW
+            } else {
+                pal::GLIM_BODY
+            };
+            const DIRS: [(i32, i32); 8] = [
+                (2, 0),
+                (-2, 0),
+                (0, 2),
+                (0, -2),
+                (1, 1),
+                (-1, 1),
+                (1, -1),
+                (-1, -1),
+            ];
             for (ddx, ddy) in DIRS {
                 fb.rect(cx + ddx * rad - 1, cy + ddy * rad - 1, 2, 2, c);
             }
@@ -920,7 +1016,8 @@ impl Game {
         fb.frame(12, top, 146, 220, pal::WALL_EDGE);
         fb.frame(14, top + 2, 142, 216, pal::WALL);
 
-        let pulse = [pal::GLIM_GLOW, pal::ACCENT, pal::GLIM_GLOW, pal::ORB][((self.t / 15) % 4) as usize];
+        let pulse =
+            [pal::GLIM_GLOW, pal::ACCENT, pal::GLIM_GLOW, pal::ORB][((self.t / 15) % 4) as usize];
         fb.text_centered(85, top + 14, "GLOWMAZE", 4, pulse);
         fb.text_centered(85, top + 40, "A FIREFLY IN THE DARK", 1, pal::TEXT_DIM);
 
@@ -931,11 +1028,20 @@ impl Game {
         y += 16;
         for i in 0..4 {
             let c = SHADE_COLORS[i];
-            fb.sprite(34, y, if (self.t / 8 + i as u32) % 2 == 0 { &gfx::SHADE_A } else { &gfx::SHADE_B }, |ch| match ch {
-                b'x' => Some(c),
-                b'e' => Some(pal::EYE_WHITE),
-                _ => None,
-            });
+            fb.sprite(
+                34,
+                y,
+                if (self.t / 8 + i as u32) % 2 == 0 {
+                    &gfx::SHADE_A
+                } else {
+                    &gfx::SHADE_B
+                },
+                |ch| match ch {
+                    b'x' => Some(c),
+                    b'e' => Some(pal::EYE_WHITE),
+                    _ => None,
+                },
+            );
             fb.set(38, y + 4, pal::PUPIL);
             fb.text(52, y + 2, SHADE_NAMES[i], 1, c);
             y += 14;
@@ -1005,11 +1111,20 @@ impl Game {
         self.player = Mover::at(4, 20, Dir::Up);
         self.player.y += 3 * SUB;
         self.moving = true;
-        let place = [(10, 14, Dir::Left), (15, 6, Dir::Down), (9, 10, Dir::Right), (16, 24, Dir::Up)];
+        let place = [
+            (10, 14, Dir::Left),
+            (15, 6, Dir::Down),
+            (9, 10, Dir::Right),
+            (16, 24, Dir::Up),
+        ];
         for (i, (c, r, d)) in place.into_iter().enumerate() {
             let s = &mut self.shades[i];
             s.m = Mover::at(c, r, d);
-            s.state = if i == 2 { ShadeState::Nest } else { ShadeState::Roam };
+            s.state = if i == 2 {
+                ShadeState::Nest
+            } else {
+                ShadeState::Roam
+            };
             s.scared = scared && i != 2;
         }
         self.fright = if scared { FPS * 4 } else { 0 };
@@ -1023,7 +1138,10 @@ impl Game {
         self.score
     }
     pub fn roaming_for_test(&self) -> usize {
-        self.shades.iter().filter(|s| s.state == ShadeState::Roam).count()
+        self.shades
+            .iter()
+            .filter(|s| s.state == ShadeState::Roam)
+            .count()
     }
     pub fn phase_for_test(&self) -> &'static str {
         match self.phase {

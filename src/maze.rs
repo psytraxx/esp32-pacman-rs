@@ -85,7 +85,10 @@ pub struct Maze {
 
 impl Maze {
     pub const fn empty() -> Self {
-        Maze { cells: [[Cell::Wall; COLS]; ROWS], sparks_left: 0 }
+        Maze {
+            cells: [[Cell::Wall; COLS]; ROWS],
+            sparks_left: 0,
+        }
     }
 
     pub fn reset(&mut self) {
