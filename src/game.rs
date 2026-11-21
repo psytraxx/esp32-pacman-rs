@@ -5,10 +5,32 @@
 use crate::gfx::{self, Fb, pal};
 use crate::maze::{self, COLS, Cell, Maze, ROWS, TILE};
 
-/// Screen position of the maze's top-left corner.
-pub const MAZE_X: i32 = 1;
-pub const MAZE_Y: i32 = 20;
-const HUD_BOTTOM_Y: i32 = MAZE_Y + ROWS as i32 * TILE;
+/// Zoom for the maze and sprites. 1 shows the whole maze at once (8 px
+/// tiles); 2 draws 16 px tiles and a camera scrolls to follow Glim.
+pub const SCALE: i32 = 2;
+
+/// Overall game speed in percent: scales how fast Glim and the shades move.
+/// 100 is the original tempo; lower is slower.
+pub const SPEED_PERCENT: i32 = 60;
+
+/// The maze viewport sits between the top and bottom HUD bars.
+const VIEW_Y: i32 = 20;
+const VIEW_H: i32 = 280;
+const HUD_BOTTOM_Y: i32 = VIEW_Y + VIEW_H;
+const WORLD_W: i32 = COLS as i32 * TILE * SCALE;
+const WORLD_H: i32 = ROWS as i32 * TILE * SCALE;
+/// Horizontal centring when the whole maze fits on screen (SCALE 1).
+const VIEW_X: i32 = if WORLD_W < gfx::W {
+    (gfx::W - WORLD_W) / 2
+} else {
+    0
+};
+
+/// Apply [`SPEED_PERCENT`] to a speed in sub-pixels per frame.
+const fn tempo(v: i32) -> i32 {
+    let s = v * SPEED_PERCENT / 100;
+    if s < 1 { 1 } else { s }
+}
 
 /// Sub-pixel resolution: positions are in 1/16 px.
 const SUB: i32 = 16;
@@ -414,12 +436,12 @@ impl Game {
 
     fn player_speed(&self) -> i32 {
         let base = 20 + (self.level as i32 - 1).min(6);
-        if self.fright > 0 { base + 2 } else { base }
+        tempo(if self.fright > 0 { base + 2 } else { base })
     }
 
     fn shade_speed(&self, s: &Shade) -> i32 {
         let (c, r) = s.m.tile();
-        match s.state {
+        tempo(match s.state {
             ShadeState::Eaten => 40,
             ShadeState::Nest | ShadeState::Leaving | ShadeState::Entering => 10,
             ShadeState::Roam => {
@@ -431,7 +453,7 @@ impl Game {
                     18 + (self.level as i32 - 1).min(7)
                 }
             }
-        }
+        })
     }
 
     fn fright_frames(&self) -> u32 {
@@ -619,7 +641,7 @@ impl Game {
                 let (lx, _) = center_sub(maze::NEST_LEFT, 0);
                 let (rx, _) = center_sub(maze::NEST_RIGHT, 0);
                 let tx = if s.m.dir == Dir::Left { lx } else { rx };
-                if s.m.glide_to(tx, nest_y, 6) {
+                if s.m.glide_to(tx, nest_y, tempo(6)) {
                     s.m.dir = s.m.dir.rev();
                 }
                 if self.play_t >= s.release_at {
@@ -752,62 +774,83 @@ impl Game {
     }
 
     // ------------------------------------------------------------ render --
+    /// Camera offset in scaled world pixels: keeps Glim centred, clamped to
+    /// the maze edges.
+    fn camera(&self) -> (i32, i32) {
+        let (px, py) = self.player.px();
+        let cx = (px * SCALE - gfx::W / 2).clamp(0, (WORLD_W - gfx::W).max(0));
+        let cy = (py * SCALE - VIEW_H / 2).clamp(0, (WORLD_H - VIEW_H).max(0));
+        (cx, cy)
+    }
+
+    /// World pixel (unscaled maze coordinates) to screen pixel.
+    fn to_screen(cam: (i32, i32), wx: i32, wy: i32) -> (i32, i32) {
+        (VIEW_X + wx * SCALE - cam.0, VIEW_Y + wy * SCALE - cam.1)
+    }
+
     pub fn render(&self, fb: &mut Fb) {
         fb.clear(pal::BG);
+        let cam = self.camera();
         let flash_walls = matches!(self.phase, Phase::Clear(n) if (n / 10) % 2 == 0);
-        self.draw_maze(fb, flash_walls);
-        self.draw_hud(fb);
+        self.draw_maze(fb, flash_walls, cam);
 
+        // world-space layer
         match self.phase {
-            Phase::Title => {
-                self.draw_title(fb);
-            }
-            Phase::Ready(_) => {
-                self.draw_actors(fb, true);
-                self.banner(fb, "GET READY", pal::ACCENT);
-            }
-            Phase::Play => {
-                self.draw_actors(fb, true);
+            Phase::Title | Phase::GameOver(_) => {}
+            Phase::Ready(_) | Phase::Play => {
+                self.draw_actors(fb, cam);
                 if let Some((x, y, p, _)) = self.popup {
                     let mut buf = [b' '; 10];
                     let s = gfx::fmt_u32(p, 1, &mut buf);
-                    fb.text_centered(MAZE_X + x, MAZE_Y + y - 3, s, 1, pal::FROST);
-                }
-                if self.paused {
-                    self.banner(fb, "PAUSED", pal::TEXT);
+                    let (sx, sy) = Self::to_screen(cam, x, y);
+                    fb.text_centered(sx, sy - 3 * SCALE, s, SCALE, pal::FROST);
                 }
             }
-            Phase::Dying(n) => {
-                self.draw_dying(fb, n);
-            }
-            Phase::Clear(_) => {
-                self.draw_glim(fb);
-            }
-            Phase::GameOver(_) => {
-                self.banner(fb, "GAME OVER", pal::EMBER);
-            }
+            Phase::Dying(n) => self.draw_dying(fb, n, cam),
+            Phase::Clear(_) => self.draw_glim(fb, cam),
+        }
+
+        // screen-space layer: HUD bars cover anything the maze drew under them
+        fb.rect(0, 0, gfx::W, VIEW_Y, pal::BG);
+        fb.rect(0, HUD_BOTTOM_Y, gfx::W, gfx::H - HUD_BOTTOM_Y, pal::BG);
+        self.draw_hud(fb);
+        match self.phase {
+            Phase::Title => self.draw_title(fb),
+            Phase::Ready(_) => self.banner(fb, "GET READY", pal::ACCENT),
+            Phase::Play if self.paused => self.banner(fb, "PAUSED", pal::TEXT),
+            Phase::GameOver(_) => self.banner(fb, "GAME OVER", pal::EMBER),
+            _ => {}
         }
     }
 
     fn banner(&self, fb: &mut Fb, s: &str, c: u16) {
-        // row 12 is the open corridor right below the nest
-        let y = MAZE_Y + 12 * TILE - 1;
+        let y = VIEW_Y + 80;
         let w = gfx::text_width(s, 2) + 8;
-        fb.rect(85 - w / 2, y - 1, w, 12, pal::BG);
+        fb.rect(85 - w / 2, y - 3, w, 16, pal::BG);
+        fb.frame(85 - w / 2, y - 3, w, 16, pal::WALL_EDGE);
         fb.text_centered(85, y, s, 2, c);
     }
 
-    fn draw_maze(&self, fb: &mut Fb, flash: bool) {
+    fn draw_maze(&self, fb: &mut Fb, flash: bool, cam: (i32, i32)) {
         let (fill, edge) = if flash {
             (pal::WALL_EDGE, pal::TEXT)
         } else {
             (pal::WALL, pal::WALL_EDGE)
         };
         let blink = (self.t / 12).is_multiple_of(2);
-        for r in 0..ROWS as i32 {
-            for c in 0..COLS as i32 {
-                let x = MAZE_X + c * TILE;
-                let y = MAZE_Y + r * TILE;
+        let ts = TILE * SCALE;
+        // only the tiles inside the viewport
+        let c0 = (cam.0 / ts).max(0);
+        let c1 = ((cam.0 + gfx::W) / ts + 1).min(COLS as i32);
+        let r0 = (cam.1 / ts).max(0);
+        let r1 = ((cam.1 + VIEW_H) / ts + 1).min(ROWS as i32);
+        for r in r0..r1 {
+            for c in c0..c1 {
+                let (bx, by) = Self::to_screen(cam, c * TILE, r * TILE);
+                // rect/dot in 8x8 tile units, scaled to the screen
+                let mut t = |x: i32, y: i32, w: i32, h: i32, col: u16| {
+                    fb.rect(bx + x * SCALE, by + y * SCALE, w * SCALE, h * SCALE, col)
+                };
                 match self.maze.get(c, r) {
                     Cell::Wall => {
                         let open = |dc: i32, dr: i32| {
@@ -818,47 +861,47 @@ impl Game {
                             }
                             !matches!(self.maze.get(cc, rr), Cell::Wall)
                         };
-                        fb.rect(x, y, TILE, TILE, fill);
+                        t(0, 0, TILE, TILE, fill);
                         if open(0, -1) {
-                            fb.rect(x, y, TILE, 1, edge);
+                            t(0, 0, TILE, 1, edge);
                         }
                         if open(0, 1) {
-                            fb.rect(x, y + TILE - 1, TILE, 1, edge);
+                            t(0, TILE - 1, TILE, 1, edge);
                         }
                         if open(-1, 0) {
-                            fb.rect(x, y, 1, TILE, edge);
+                            t(0, 0, 1, TILE, edge);
                         }
                         if open(1, 0) {
-                            fb.rect(x + TILE - 1, y, 1, TILE, edge);
+                            t(TILE - 1, 0, 1, TILE, edge);
                         }
                         // diagonal-only openings get a corner dot for a rounded look
                         if open(-1, -1) && !open(-1, 0) && !open(0, -1) {
-                            fb.set(x, y, edge);
+                            t(0, 0, 1, 1, edge);
                         }
                         if open(1, -1) && !open(1, 0) && !open(0, -1) {
-                            fb.set(x + TILE - 1, y, edge);
+                            t(TILE - 1, 0, 1, 1, edge);
                         }
                         if open(-1, 1) && !open(-1, 0) && !open(0, 1) {
-                            fb.set(x, y + TILE - 1, edge);
+                            t(0, TILE - 1, 1, 1, edge);
                         }
                         if open(1, 1) && !open(1, 0) && !open(0, 1) {
-                            fb.set(x + TILE - 1, y + TILE - 1, edge);
+                            t(TILE - 1, TILE - 1, 1, 1, edge);
                         }
                     }
                     Cell::Door => {
-                        fb.rect(x, y + 3, TILE, 2, pal::DOOR);
+                        t(0, 3, TILE, 2, pal::DOOR);
                     }
                     Cell::Spark => {
-                        fb.rect(x + 3, y + 3, 2, 2, pal::SPARK);
+                        t(3, 3, 2, 2, pal::SPARK);
                     }
                     Cell::Orb => {
                         if blink || self.phase == Phase::Title {
-                            fb.rect(x + 1, y + 2, 6, 4, pal::ORB_GLOW);
-                            fb.rect(x + 2, y + 1, 4, 6, pal::ORB_GLOW);
-                            fb.rect(x + 2, y + 2, 4, 4, pal::ORB);
-                            fb.set(x + 3, y + 3, pal::TEXT);
+                            t(1, 2, 6, 4, pal::ORB_GLOW);
+                            t(2, 1, 4, 6, pal::ORB_GLOW);
+                            t(2, 2, 4, 4, pal::ORB);
+                            t(3, 3, 1, 1, pal::TEXT);
                         } else {
-                            fb.rect(x + 2, y + 2, 4, 4, pal::ORB_GLOW);
+                            t(2, 2, 4, 4, pal::ORB_GLOW);
                         }
                     }
                     _ => {}
@@ -899,34 +942,34 @@ impl Game {
         );
     }
 
-    fn draw_actors(&self, fb: &mut Fb, with_player: bool) {
+    fn draw_actors(&self, fb: &mut Fb, cam: (i32, i32)) {
         for i in 0..4 {
-            self.draw_shade(fb, i);
+            self.draw_shade(fb, i, cam);
         }
-        if with_player {
-            self.draw_glim(fb);
-        }
+        self.draw_glim(fb, cam);
     }
 
-    fn draw_glim(&self, fb: &mut Fb) {
+    fn draw_glim(&self, fb: &mut Fb, cam: (i32, i32)) {
         let (x, y) = self.player.px();
         let flap = self.moving && (self.t / 4).is_multiple_of(2);
         let art = if flap { &gfx::GLIM_A } else { &gfx::GLIM_B };
         let (dx, dy) = self.player.dir.delta();
-        for wrap in [0, -(COLS as i32) * TILE, COLS as i32 * TILE] {
-            let sx = MAZE_X + x + wrap - 4;
-            let sy = MAZE_Y + y - 4;
-            if !(-9..=gfx::W).contains(&sx) {
+        let s = SCALE;
+        for wrap in [0, -WORLD_W, WORLD_W] {
+            let (cx, cy) = Self::to_screen(cam, x, y);
+            let sx = cx + wrap - 4 * s;
+            let sy = cy - 4 * s;
+            if !(-9 * s..=gfx::W).contains(&sx) {
                 continue;
             }
-            fb.sprite(sx, sy, art, glim_colors);
+            fb.sprite_scaled(sx, sy, art, s, glim_colors);
             // eyes look where Glim is heading
-            fb.set(sx + 3 + dx, sy + 4 + dy, pal::GLIM_EYE);
-            fb.set(sx + 5 + dx, sy + 4 + dy, pal::GLIM_EYE);
+            fb.rect(sx + (3 + dx) * s, sy + (4 + dy) * s, s, s, pal::GLIM_EYE);
+            fb.rect(sx + (5 + dx) * s, sy + (4 + dy) * s, s, s, pal::GLIM_EYE);
         }
     }
 
-    fn draw_shade(&self, fb: &mut Fb, i: usize) {
+    fn draw_shade(&self, fb: &mut Fb, i: usize, cam: (i32, i32)) {
         let s = &self.shades[i];
         let (x, y) = s.m.px();
         let flicker = (self.t / 8 + i as u32).is_multiple_of(2);
@@ -955,43 +998,44 @@ impl Game {
             pal::EYE_WHITE
         };
         let (dx, dy) = s.m.dir.delta();
-        for wrap in [0, -(COLS as i32) * TILE, COLS as i32 * TILE] {
-            let sx = MAZE_X + x + wrap - 4;
-            let sy = MAZE_Y + y - 4;
-            if !(-9..=gfx::W).contains(&sx) {
+        let k = SCALE;
+        for wrap in [0, -WORLD_W, WORLD_W] {
+            let (cx, cy) = Self::to_screen(cam, x, y);
+            let sx = cx + wrap - 4 * k;
+            let sy = cy - 4 * k;
+            if !(-9 * k..=gfx::W).contains(&sx) {
                 continue;
             }
-            fb.sprite(sx, sy, art, |ch| match ch {
+            fb.sprite_scaled(sx, sy, art, k, |ch| match ch {
                 b'x' => Some(body),
                 b'e' => Some(eye),
                 _ => None,
             });
             if !s.scared {
-                fb.set(sx + 4 + dx, sy + 4 + dy, pal::PUPIL);
+                fb.rect(sx + (4 + dx) * k, sy + (4 + dy) * k, k, k, pal::PUPIL);
             } else {
-                fb.set(sx + 3, sy + 4, pal::PUPIL);
-                fb.set(sx + 5, sy + 4, pal::PUPIL);
+                fb.rect(sx + 3 * k, sy + 4 * k, k, k, pal::PUPIL);
+                fb.rect(sx + 5 * k, sy + 4 * k, k, k, pal::PUPIL);
             }
         }
     }
 
-    fn draw_dying(&self, fb: &mut Fb, n: u32) {
+    fn draw_dying(&self, fb: &mut Fb, n: u32, cam: (i32, i32)) {
         let total = FPS * 3 / 2;
         let k = (total - n) as i32; // 0..90
         let (x, y) = self.player.px();
-        let cx = MAZE_X + x;
-        let cy = MAZE_Y + y;
+        let (cx, cy) = Self::to_screen(cam, x, y);
         if k < 30 {
             // flicker in place, shades freeze
             for i in 0..4 {
-                self.draw_shade(fb, i);
+                self.draw_shade(fb, i, cam);
             }
             if k % 6 < 3 {
-                self.draw_glim(fb);
+                self.draw_glim(fb, cam);
             }
         } else {
             // burst of sparks drifting outwards and fading
-            let rad = (k - 30) / 3;
+            let rad = (k - 30) * SCALE / 3;
             let c = if k < 70 {
                 pal::GLIM_GLOW
             } else {
@@ -1008,14 +1052,20 @@ impl Game {
                 (-1, -1),
             ];
             for (ddx, ddy) in DIRS {
-                fb.rect(cx + ddx * rad - 1, cy + ddy * rad - 1, 2, 2, c);
+                fb.rect(
+                    cx + ddx * rad - SCALE,
+                    cy + ddy * rad - SCALE,
+                    2 * SCALE,
+                    2 * SCALE,
+                    c,
+                );
             }
         }
     }
 
     fn draw_title(&self, fb: &mut Fb) {
         // dim panel over the maze
-        let top = MAZE_Y + 3 * TILE;
+        let top = VIEW_Y + 24;
         fb.rect(12, top, 146, 220, pal::BG);
         fb.frame(12, top, 146, 220, pal::WALL_EDGE);
         fb.frame(14, top + 2, 142, 216, pal::WALL);
@@ -1112,10 +1162,10 @@ impl Game {
         self.player.y += 3 * SUB;
         self.moving = true;
         let place = [
-            (10, 14, Dir::Left),
-            (15, 6, Dir::Down),
+            (9, 18, Dir::Left),
+            (4, 24, Dir::Up),
             (9, 10, Dir::Right),
-            (16, 24, Dir::Up),
+            (7, 14, Dir::Down),
         ];
         for (i, (c, r, d)) in place.into_iter().enumerate() {
             let s = &mut self.shades[i];

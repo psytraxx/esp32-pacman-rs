@@ -5,6 +5,13 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-21
 
+### Changed (2x scale, slower, brighter)
+- The maze and sprites are drawn at 2x (16 px tiles), with a camera that scrolls to keep Glim centred. `SCALE` in `src/game.rs` switches back to the whole-maze 1x view.
+- The game is slower. The new `SPEED_PERCENT` constant (default 60) sets the speed of Glim and the shades in one place.
+- The main loop uses a fixed 60 Hz logic clock with catch-up steps, so game speed doesn't drop when scrolling frames take longer.
+- Brighter palette (walls, text, sprites, frightened shades), and the backlight now defaults to 100 %.
+- Banners such as GET READY, PAUSED and GAME OVER are now fixed on screen instead of tied to a maze row. Added the missing `+` glyph.
+
 ### Added
 - GitHub Actions CI (`.github/workflows/rust_ci.yml`, based on mario-clock-rs): Xtensa firmware build with fmt and clippy, plus a host job that runs fmt, clippy and the soak test for the preview tool.
 - `CHANGELOG.md`, `scripts/check.sh` (cargo fmt + clippy for firmware and preview) and repo rules in `CLAUDE.md`: every change lands via PR, with a changelog entry, after fmt and clippy pass.

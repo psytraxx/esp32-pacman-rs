@@ -29,29 +29,29 @@ pub const fn to_rgb888(px: u16) -> (u8, u8, u8) {
 // ---------------------------------------------------------------- palette --
 pub mod pal {
     use super::rgb;
-    pub const BG: u16 = rgb(6, 4, 18);
-    pub const WALL: u16 = rgb(44, 18, 92);
-    pub const WALL_EDGE: u16 = rgb(214, 70, 255);
+    pub const BG: u16 = rgb(10, 8, 30);
+    pub const WALL: u16 = rgb(86, 44, 180);
+    pub const WALL_EDGE: u16 = rgb(240, 130, 255);
     pub const DOOR: u16 = rgb(255, 170, 60);
-    pub const SPARK: u16 = rgb(255, 214, 140);
+    pub const SPARK: u16 = rgb(255, 235, 170);
     pub const ORB: u16 = rgb(120, 255, 200);
-    pub const ORB_GLOW: u16 = rgb(30, 120, 100);
-    pub const TEXT: u16 = rgb(230, 230, 255);
-    pub const TEXT_DIM: u16 = rgb(120, 110, 170);
+    pub const ORB_GLOW: u16 = rgb(60, 190, 150);
+    pub const TEXT: u16 = rgb(255, 255, 255);
+    pub const TEXT_DIM: u16 = rgb(185, 175, 235);
     pub const ACCENT: u16 = rgb(255, 200, 60);
 
     // Glim the firefly
     pub const GLIM_WING: u16 = rgb(170, 220, 255);
-    pub const GLIM_BODY: u16 = rgb(150, 200, 30);
+    pub const GLIM_BODY: u16 = rgb(180, 235, 40);
     pub const GLIM_GLOW: u16 = rgb(240, 255, 120);
     pub const GLIM_EYE: u16 = rgb(20, 30, 10);
 
     // The four shades
-    pub const EMBER: u16 = rgb(255, 72, 40);
-    pub const FROST: u16 = rgb(60, 200, 255);
-    pub const MOSS: u16 = rgb(90, 220, 70);
-    pub const DUSK: u16 = rgb(255, 120, 200);
-    pub const SCARED: u16 = rgb(40, 50, 170);
+    pub const EMBER: u16 = rgb(255, 90, 60);
+    pub const FROST: u16 = rgb(90, 220, 255);
+    pub const MOSS: u16 = rgb(110, 240, 90);
+    pub const DUSK: u16 = rgb(255, 140, 215);
+    pub const SCARED: u16 = rgb(80, 110, 255);
     pub const SCARED_FLASH: u16 = rgb(235, 235, 255);
     pub const EYE_WHITE: u16 = rgb(250, 250, 250);
     pub const PUPIL: u16 = rgb(10, 10, 40);
@@ -130,6 +130,30 @@ impl<'a> Fb<'a> {
 
     /// Blit an ASCII-art sprite. `map(ch)` returns the colour for a char
     /// (None = transparent). Origin is the sprite's top-left.
+    /// Like [`Fb::sprite`] but every art pixel becomes a `scale` x `scale` block.
+    pub fn sprite_scaled(
+        &mut self,
+        x: i32,
+        y: i32,
+        art: &[&[u8]],
+        scale: i32,
+        map: impl Fn(u8) -> Option<u16>,
+    ) {
+        for (ry, row) in art.iter().enumerate() {
+            for (rx, &ch) in row.iter().enumerate() {
+                if let Some(c) = map(ch) {
+                    self.rect(
+                        x + rx as i32 * scale,
+                        y + ry as i32 * scale,
+                        scale,
+                        scale,
+                        c,
+                    );
+                }
+            }
+        }
+    }
+
     pub fn sprite(&mut self, x: i32, y: i32, art: &[&[u8]], map: impl Fn(u8) -> Option<u16>) {
         for (ry, row) in art.iter().enumerate() {
             for (rx, &ch) in row.iter().enumerate() {
@@ -213,6 +237,7 @@ fn glyph(ch: u8) -> u16 {
         b':' => g(0b000, 0b010, 0b000, 0b010, 0b000),
         b'.' => g(0b000, 0b000, 0b000, 0b000, 0b010),
         b'/' => g(0b001, 0b001, 0b010, 0b100, 0b100),
+        b'+' => g(0b000, 0b010, 0b111, 0b010, 0b000),
         b'>' => g(0b100, 0b010, 0b001, 0b010, 0b100),
         _ => 0,
     }
