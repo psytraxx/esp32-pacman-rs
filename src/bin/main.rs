@@ -15,7 +15,7 @@
 #![deny(clippy::large_stack_frames)]
 
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Instant, Ticker};
+use embassy_time::{Duration, Instant, Timer};
 use esp_hal::{
     Blocking,
     clock::CpuClock,
@@ -298,16 +298,29 @@ async fn main(spawner: Spawner) -> ! {
     game.init();
     game.seed(Instant::now().as_micros() as u32);
 
-    // Fixed 60 Hz clock. If a frame overruns, the ticker fires again right
-    // away, so game speed stays constant.
-    let mut ticker = Ticker::every(Duration::from_micros(1_000_000 / FPS as u64));
+    // Fixed 60 Hz game clock. When a frame takes longer than 16.7 ms (e.g.
+    // while the camera scrolls and the whole screen is resent), the game
+    // catches up with extra logic steps, so play speed never depends on the
+    // frame rate.
+    let step = Duration::from_micros(1_000_000 / FPS as u64);
+    let mut next = Instant::now();
     let mut first = true;
     let mut stats_frames = 0u32;
     let mut stats_lines = 0usize;
     let mut stats_t = Instant::now();
 
     loop {
-        game.update(joy.read());
+        Timer::at(next).await;
+        let pad = joy.read();
+        let mut steps = 0;
+        while Instant::now() >= next && steps < 4 {
+            game.update(pad);
+            next += step;
+            steps += 1;
+        }
+        if Instant::now() >= next {
+            next = Instant::now(); // far behind (e.g. debugger): resync
+        }
         {
             let mut fb = Fb::new(&mut fb_mem[..]);
             game.render(&mut fb);
@@ -326,6 +339,5 @@ async fn main(spawner: Spawner) -> ! {
             stats_lines = 0;
             stats_t = Instant::now();
         }
-        ticker.next().await;
     }
 }

@@ -34,7 +34,7 @@ pub const TFT_ROW_OFFSET: u16 = 0;
 /// SPI clock. 40 MHz is safe everywhere; most of these panels also run at 80.
 pub const SPI_MHZ: u32 = 40;
 /// Backlight brightness 0..=100 %.
-pub const BACKLIGHT_PCT: u8 = 90;
+pub const BACKLIGHT_PCT: u8 = 100;
 /// Set if your joystick is mounted rotated: swaps the four directions
 /// (0 = as labelled, 1 = 90° cw, 2 = 180°, 3 = 90° ccw).
 pub const JOY_ROTATION: u8 = 0;
