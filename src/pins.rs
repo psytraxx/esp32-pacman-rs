@@ -31,8 +31,9 @@
 /// Panel geometry: 170x320 ST7789 mapped into the controller's 240x320 RAM.
 pub const TFT_COL_OFFSET: u16 = 35;
 pub const TFT_ROW_OFFSET: u16 = 0;
-/// SPI clock. 40 MHz is safe everywhere; most of these panels also run at 80.
-pub const SPI_MHZ: u32 = 40;
+/// SPI clock. 80 MHz sends a full scrolling frame in ~11 ms, inside one
+/// panel refresh, which keeps tearing down. Drop to 40 if you see garbage.
+pub const SPI_MHZ: u32 = 80;
 /// Backlight brightness 0..=100 %.
 pub const BACKLIGHT_PCT: u8 = 100;
 /// Set if your joystick is mounted rotated: swaps the four directions

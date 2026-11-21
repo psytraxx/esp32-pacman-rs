@@ -8,6 +8,7 @@ All notable changes to this project, newest first. Each entry is dated
 ### Changed (double buffering)
 - The display driver is now [`lcd-async`](https://github.com/okhsunrog/lcd-async) (ST7789 model) over async SPI DMA, replacing the hand-written blocking driver.
 - Double-buffered rendering: two framebuffers in internal RAM. The next frame is drawn while the previous one's changed lines are sent over DMA, which raises the frame rate while scrolling.
+- Fixed scroll flicker: the camera and sprites now use sub-pixel positions, so scrolling moves in even 1 px screen steps instead of 2 px jumps. The SPI clock defaults to 80 MHz, so a full scrolling frame (about 11 ms) fits within one panel refresh.
 
 ### Changed (2x scale, slower, brighter)
 - The maze and sprites are drawn at 2x (16 px tiles), with a camera that scrolls to keep Glim centred. `SCALE` in `src/game.rs` switches back to the whole-maze 1x view.
