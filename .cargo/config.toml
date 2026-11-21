@@ -3,12 +3,12 @@ include = ["esp-config.toml"]
 
 [target.xtensa-esp32s3-none-elf]
 runner = "espflash flash --monitor --chip esp32s3"
-
-[build]
+# Target-scoped (not [build]) so the host-side preview/ tool isn't linked with it.
 rustflags = [
   "-C", "link-arg=-nostartfiles",
 ]
 
+[build]
 target = "xtensa-esp32s3-none-elf"
 
 [unstable]
