@@ -12,6 +12,7 @@ All notable changes to this project, newest first. Each entry is dated
   - Glim's wings flap and the shades animate about 2.5x slower.
   - The title logo has a steady colour instead of colour cycling.
   - "PRESS MID" stays on 3 s out of every 4.
+- Added `FULL_FRAME_UPDATES` in `src/pins.rs`. When it is `true`, every frame is sent whole in one `show_raw_data` call, like the lcd-async example, instead of only the changed lines.
 
 ### Changed (double buffering)
 - The display driver is now [`lcd-async`](https://github.com/okhsunrog/lcd-async) (ST7789 model) over async SPI DMA, replacing the hand-written blocking driver.

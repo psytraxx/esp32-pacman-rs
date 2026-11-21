@@ -297,7 +297,7 @@ async fn main(spawner: Spawner) -> ! {
         }
         // `front` holds the last rendered frame. Stream its changed lines out
         // over DMA while the CPU renders the new game state into `back`.
-        let runs = dirty_runs(&front[..], hashes, first);
+        let runs = dirty_runs(&front[..], hashes, first || pins::FULL_FRAME_UPDATES);
         first = false;
         let shown = &front[..];
         let send = async {
