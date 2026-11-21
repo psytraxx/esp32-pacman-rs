@@ -6,6 +6,7 @@ All notable changes to this project, newest first. Each entry is dated
 ## 2026-11-21
 
 ### Added
+- GitHub Actions CI (`.github/workflows/rust_ci.yml`, based on mario-clock-rs): Xtensa firmware build with fmt and clippy, plus a host job that runs fmt, clippy and the soak test for the preview tool.
 - `CHANGELOG.md`, `scripts/check.sh` (cargo fmt + clippy for firmware and preview) and repo rules in `CLAUDE.md`: every change lands via PR, with a changelog entry, after fmt and clippy pass.
 
 ### Changed
