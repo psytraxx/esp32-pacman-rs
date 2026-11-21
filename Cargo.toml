@@ -3,6 +3,8 @@ edition      = "2024"
 name         = "esp32-pacman-rs"
 rust-version = "1.95"
 version      = "0.1.0"
+# Only src/bin/main.rs is a binary; src/bin/ble.rs is one of its modules.
+autobins     = false
 
 [[bin]]
 name = "esp32-pacman-rs"
