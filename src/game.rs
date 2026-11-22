@@ -5,9 +5,10 @@
 use crate::gfx::{self, Fb, pal};
 use crate::maze::{self, COLS, Cell, Maze, ROWS, TILE};
 
-/// Zoom for the maze and sprites. 1 shows the whole maze at once (8 px
-/// tiles); 2 draws 16 px tiles and a camera scrolls to follow Glim.
-pub const SCALE: i32 = 2;
+/// Zoom at power-on. Zoomed draws 16 px tiles and a camera scrolls to follow
+/// Glim; unzoomed shows the whole maze at once (8 px tiles). Players can
+/// switch it on the title screen with SET (pad Select).
+pub const ZOOM_DEFAULT: bool = true;
 
 /// Overall game speed in percent: scales how fast Glim and the shades move.
 /// 100 is the original tempo; lower is slower.
@@ -17,14 +18,6 @@ pub const SPEED_PERCENT: i32 = 60;
 const VIEW_Y: i32 = 20;
 const VIEW_H: i32 = 280;
 const HUD_BOTTOM_Y: i32 = VIEW_Y + VIEW_H;
-const WORLD_W: i32 = COLS as i32 * TILE * SCALE;
-const WORLD_H: i32 = ROWS as i32 * TILE * SCALE;
-/// Horizontal centring when the whole maze fits on screen (SCALE 1).
-const VIEW_X: i32 = if WORLD_W < gfx::W {
-    (gfx::W - WORLD_W) / 2
-} else {
-    0
-};
 
 /// Apply [`SPEED_PERCENT`] to a speed in sub-pixels per frame.
 const fn tempo(v: i32) -> i32 {
@@ -196,6 +189,8 @@ enum Phase {
 }
 
 pub struct Game {
+    /// 2x zoom with a scrolling camera (true) or the whole maze (false).
+    pub zoom: bool,
     maze: Maze,
     phase: Phase,
     paused: bool,
@@ -229,6 +224,7 @@ const MODES: [u32; 7] = [7, 20, 7, 20, 5, 20, 5];
 impl Game {
     pub const fn new() -> Self {
         Game {
+            zoom: ZOOM_DEFAULT,
             maze: Maze::empty(),
             phase: Phase::Title,
             paused: false,
@@ -379,7 +375,9 @@ impl Game {
 
         match self.phase {
             Phase::Title => {
-                if mid || set {
+                if set {
+                    self.zoom = !self.zoom;
+                } else if mid {
                     self.seed(self.t.wrapping_mul(2_654_435_761));
                     self.new_game();
                 }
@@ -779,24 +777,46 @@ impl Game {
     /// Uses sub-pixel positions, so at 2x the camera moves in 1 px screen
     /// steps instead of 2 px jumps.
     fn camera(&self) -> (i32, i32) {
-        let px = self.player.x * SCALE / SUB;
-        let py = self.player.y * SCALE / SUB;
-        let cx = (px - gfx::W / 2).clamp(0, (WORLD_W - gfx::W).max(0));
-        let cy = (py - VIEW_H / 2).clamp(0, (WORLD_H - VIEW_H).max(0));
+        let k = self.scale();
+        let px = self.player.x * k / SUB;
+        let py = self.player.y * k / SUB;
+        let cx = (px - gfx::W / 2).clamp(0, (self.world_w() - gfx::W).max(0));
+        let cy = (py - VIEW_H / 2).clamp(0, (self.world_h() - VIEW_H).max(0));
         (cx, cy)
     }
 
+    /// Screen pixels per maze pixel: 2 when zoomed, else 1.
+    fn scale(&self) -> i32 {
+        if self.zoom { 2 } else { 1 }
+    }
+
+    /// Maze size in screen pixels at the current zoom.
+    fn world_w(&self) -> i32 {
+        COLS as i32 * TILE * self.scale()
+    }
+
+    fn world_h(&self) -> i32 {
+        ROWS as i32 * TILE * self.scale()
+    }
+
+    /// Horizontal centring when the whole maze fits on screen (unzoomed).
+    fn view_x(&self) -> i32 {
+        (gfx::W - self.world_w()).max(0) / 2
+    }
+
     /// Sub-pixel world position to screen pixel (full screen resolution).
-    fn sub_to_screen(cam: (i32, i32), m: &Mover) -> (i32, i32) {
+    fn sub_to_screen(&self, cam: (i32, i32), m: &Mover) -> (i32, i32) {
+        let k = self.scale();
         (
-            VIEW_X + m.x * SCALE / SUB - cam.0,
-            VIEW_Y + m.y * SCALE / SUB - cam.1,
+            self.view_x() + m.x * k / SUB - cam.0,
+            VIEW_Y + m.y * k / SUB - cam.1,
         )
     }
 
     /// World pixel (unscaled maze coordinates) to screen pixel.
-    fn to_screen(cam: (i32, i32), wx: i32, wy: i32) -> (i32, i32) {
-        (VIEW_X + wx * SCALE - cam.0, VIEW_Y + wy * SCALE - cam.1)
+    fn to_screen(&self, cam: (i32, i32), wx: i32, wy: i32) -> (i32, i32) {
+        let k = self.scale();
+        (self.view_x() + wx * k - cam.0, VIEW_Y + wy * k - cam.1)
     }
 
     pub fn render(&self, fb: &mut Fb) {
@@ -813,8 +833,8 @@ impl Game {
                 if let Some((x, y, p, _)) = self.popup {
                     let mut buf = [b' '; 10];
                     let s = gfx::fmt_u32(p, 1, &mut buf);
-                    let (sx, sy) = Self::to_screen(cam, x, y);
-                    fb.text_centered(sx, sy - 3 * SCALE, s, SCALE, pal::FROST);
+                    let (sx, sy) = self.to_screen(cam, x, y);
+                    fb.text_centered(sx, sy - 3 * self.scale(), s, self.scale(), pal::FROST);
                 }
             }
             Phase::Dying(n) => self.draw_dying(fb, n, cam),
@@ -849,7 +869,8 @@ impl Game {
             (pal::WALL, pal::WALL_EDGE)
         };
         let blink = (self.t / 12).is_multiple_of(2);
-        let ts = TILE * SCALE;
+        let k = self.scale();
+        let ts = TILE * k;
         // only the tiles inside the viewport
         let c0 = (cam.0 / ts).max(0);
         let c1 = ((cam.0 + gfx::W) / ts + 1).min(COLS as i32);
@@ -857,10 +878,10 @@ impl Game {
         let r1 = ((cam.1 + VIEW_H) / ts + 1).min(ROWS as i32);
         for r in r0..r1 {
             for c in c0..c1 {
-                let (bx, by) = Self::to_screen(cam, c * TILE, r * TILE);
+                let (bx, by) = self.to_screen(cam, c * TILE, r * TILE);
                 // rect/dot in 8x8 tile units, scaled to the screen
                 let mut t = |x: i32, y: i32, w: i32, h: i32, col: u16| {
-                    fb.rect(bx + x * SCALE, by + y * SCALE, w * SCALE, h * SCALE, col)
+                    fb.rect(bx + x * k, by + y * k, w * k, h * k, col)
                 };
                 match self.maze.get(c, r) {
                     Cell::Wall => {
@@ -964,9 +985,10 @@ impl Game {
         let flap = self.moving && (self.t / 4).is_multiple_of(2);
         let art = if flap { &gfx::GLIM_A } else { &gfx::GLIM_B };
         let (dx, dy) = self.player.dir.delta();
-        let s = SCALE;
-        for wrap in [0, -WORLD_W, WORLD_W] {
-            let (cx, cy) = Self::sub_to_screen(cam, &self.player);
+        let s = self.scale();
+        let ww = self.world_w();
+        for wrap in [0, -ww, ww] {
+            let (cx, cy) = self.sub_to_screen(cam, &self.player);
             let sx = cx + wrap - 4 * s;
             let sy = cy - 4 * s;
             if !(-9 * s..=gfx::W).contains(&sx) {
@@ -1007,9 +1029,10 @@ impl Game {
             pal::EYE_WHITE
         };
         let (dx, dy) = s.m.dir.delta();
-        let k = SCALE;
-        for wrap in [0, -WORLD_W, WORLD_W] {
-            let (cx, cy) = Self::sub_to_screen(cam, &s.m);
+        let k = self.scale();
+        let ww = self.world_w();
+        for wrap in [0, -ww, ww] {
+            let (cx, cy) = self.sub_to_screen(cam, &s.m);
             let sx = cx + wrap - 4 * k;
             let sy = cy - 4 * k;
             if !(-9 * k..=gfx::W).contains(&sx) {
@@ -1032,7 +1055,7 @@ impl Game {
     fn draw_dying(&self, fb: &mut Fb, n: u32, cam: (i32, i32)) {
         let total = FPS * 3 / 2;
         let k = (total - n) as i32; // 0..90
-        let (cx, cy) = Self::sub_to_screen(cam, &self.player);
+        let (cx, cy) = self.sub_to_screen(cam, &self.player);
         if k < 30 {
             // flicker in place, shades freeze
             for i in 0..4 {
@@ -1043,7 +1066,8 @@ impl Game {
             }
         } else {
             // burst of sparks drifting outwards and fading
-            let rad = (k - 30) * SCALE / 3;
+            let sc = self.scale();
+            let rad = (k - 30) * sc / 3;
             let c = if k < 70 {
                 pal::GLIM_GLOW
             } else {
@@ -1060,13 +1084,7 @@ impl Game {
                 (-1, -1),
             ];
             for (ddx, ddy) in DIRS {
-                fb.rect(
-                    cx + ddx * rad - SCALE,
-                    cy + ddy * rad - SCALE,
-                    2 * SCALE,
-                    2 * SCALE,
-                    c,
-                );
+                fb.rect(cx + ddx * rad - sc, cy + ddy * rad - sc, 2 * sc, 2 * sc, c);
             }
         }
     }
@@ -1118,8 +1136,14 @@ impl Game {
         y += 12;
         fb.text(52, y, "SHADE 200+", 1, pal::TEXT);
 
+        let zoom = if self.zoom {
+            "SELECT: ZOOM 2X"
+        } else {
+            "SELECT: ZOOM 1X"
+        };
+        fb.text_centered(85, top + 182, zoom, 1, pal::TEXT_DIM);
         if (self.t / 30).is_multiple_of(2) {
-            fb.text_centered(85, top + 196, "PRESS MID", 2, pal::ACCENT);
+            fb.text_centered(85, top + 196, "PRESS START", 2, pal::ACCENT);
         }
     }
 }

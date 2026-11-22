@@ -48,6 +48,12 @@ fn main() {
     g.render(&mut gfx::Fb::new(&mut px));
     save(&px, &format!("{out}/scared.ppm"));
 
+    // Unzoomed view (whole maze on screen).
+    g.zoom = false;
+    g.demo_scene(false);
+    g.render(&mut gfx::Fb::new(&mut px));
+    save(&px, &format!("{out}/play_1x.ppm"));
+
     // Soak test: random input for a few hours of game time.
     let mut g = Game::new();
     g.init();
@@ -68,6 +74,8 @@ fn main() {
                 _ => {}
             }
             inp.mid = seed.is_multiple_of(7);
+            // now and then toggle the zoom on the title screen / pause
+            inp.set = seed.is_multiple_of(53);
         }
         g.update(inp);
         if f % 7 == 0 {

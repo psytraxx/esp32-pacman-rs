@@ -5,7 +5,12 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-22
 
-### Changed (BLE address)
+### Changed (optional zoom, #13)
+- The 2x zoom is now optional and can be switched at runtime: on the title screen, SET (pad Select, or P/Esc) toggles between 2x with a scrolling camera and the whole maze at 1x. The title shows the current setting. `ZOOM_DEFAULT` in `src/game.rs` replaces the `SCALE` constant and sets the power-on choice.
+- The title prompt now says PRESS START, matching the gamepad.
+- The preview tool also renders the 1x view (`play_1x`), and the soak test toggles the zoom.
+
+### Changed (BLE address, #12)
 - The BLE address is now derived from the board's own Bluetooth MAC in eFuse, instead of a hard-coded value, so each board has its own stable address.
 
 ### Changed (Bluetooth gamepad replaces the joystick, #11)
