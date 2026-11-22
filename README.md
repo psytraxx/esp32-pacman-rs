@@ -1,6 +1,6 @@
 # Glowmaze
 
-A maze-chase game for the ESP32-S3 super mini, a 1.9" 170x320 ST7789 IPS display and a 5-way joystick. You are **Glim**, a firefly collecting sparks in a dark maze while four shades (Ember, Frost, Moss and Dusk) hunt you. Eat a glowing orb and the shades turn blue for a few seconds, and then you can catch them.
+A maze-chase game for the ESP32-S3 super mini, a 1.9" 170x320 ST7789 IPS display and a Bluetooth LE gamepad. You are **Glim**, a firefly collecting sparks in a dark maze while four shades (Ember, Frost, Moss and Dusk) hunt you. Eat a glowing orb and the shades turn blue for a few seconds, and then you can catch them.
 
 ![Title, play and power-orb screens](docs/preview.png)
 
@@ -20,34 +20,30 @@ The screenshots come from `preview/`. It builds the firmware's own `maze.rs`, `g
 | Display | DC | GPIO9 |
 | Display | CS | GPIO8 |
 | Display | BLK | GPIO13 (held high) |
-| Joystick | COM | GND |
-| Joystick | UP | GPIO1 |
-| Joystick | DWN | GPIO2 |
-| Joystick | LFT | GPIO3 |
-| Joystick | RHT | GPIO4 |
-| Joystick | MID | GPIO5 |
-| Joystick | SET | GPIO6 |
-| Joystick | RST | GPIO7 |
 
-Everything runs at 3.3 V, so no level shifters or resistors are needed. The joystick lines use the chip's internal pull-ups and read active low.
+Everything runs at 3.3 V, so no level shifters or resistors are needed. The only other part is a Bluetooth LE gamepad or keyboard, which needs no wiring.
 
 Notes on the pin choice:
-- The display uses the six pads next to 3V3/GND on one edge, and the joystick uses pads 1 to 7 on the other edge.
+- The display uses the six pads next to 3V3/GND on one edge. Pads 1 to 7 on the other edge are free.
 - GPIO 11/12 are the S3's native FSPI pins.
-- No strapping pins (0, 45, 46) or USB pins (19/20) are used. GPIO3 is a strapping pin only when a JTAG eFuse is burned, so it is fine as a pulled-up input.
+- No strapping pins (0, 45, 46) or USB pins (19/20) are used.
 - GPIO 43/44 (TX/RX) stay free, and GPIO48 drives the on-board RGB LED.
 - The wiring diagram draws both modules from their pin side. Wire by the printed labels, not by position, because header order differs between module batches.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Joystick UP/DWN/LFT/RHT | Steer Glim. Turns are buffered, so you can press a direction early. |
-| MID | Start the game, or resume from pause |
-| SET | Pause |
-| RST | Return to the title screen |
+You play with a Bluetooth LE gamepad or keyboard. At boot the ESP32-S3 scans for any device that advertises itself as a HID device, then connects and pairs without a PIN. Watch the serial monitor for `BLE:` lines.
 
-If your joystick is mounted rotated, change `JOY_ROTATION` in `src/pins.rs`.
+| Gamepad | Keyboard | Action |
+|---|---|---|
+| D-pad, hat switch or left stick | Arrows or WASD | Steer Glim. Turns are buffered, so you can press a direction early. |
+| Face buttons 1 to 4, or Start | Enter or Space | Start the game, or resume from pause |
+| Select | P or Esc | Pause |
+| Home | Backspace | Return to the title screen |
+
+- The ESP32-S3 only has Bluetooth LE, not Classic Bluetooth. Most 8BitDo pads connect over Classic in their Switch, X-input and Android modes, and those modes won't work. Use a pad or mode that pairs over BLE. Some 8BitDo models, such as the Micro and the Zero 2, have a BLE keyboard mode.
+- Put the pad into pairing mode after the ESP32 boots. Pairings are kept in RAM only, so pair again after each reboot.
+- Both LE Secure Connections and LE Legacy pairing are supported.
 
 ## Tuning
 
@@ -92,7 +88,9 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.2 w
 
 ```
 src/
-  bin/main.rs   hardware: lcd-async display over SPI DMA, joystick, backlight
+  bin/main.rs   hardware: lcd-async display over SPI DMA, backlight
+  bin/ble.rs    Bluetooth LE gamepad/keyboard (HID over GATT, trouble-host)
+  hid.rs        HID report-map parser and decoder (unit-tested in preview/)
   game.rs       game rules, shade AI, rendering into the framebuffer
   maze.rs       the 21x35 maze layout
   gfx.rs        framebuffer, palette, 3x5 font, sprites

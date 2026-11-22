@@ -3,6 +3,15 @@
 All notable changes to this project, newest first. Each entry is dated
 (YYYY-MM-DD, Europe/Zurich) and links the pull request that made it.
 
+## 2026-11-22
+
+### Changed (Bluetooth gamepad replaces the joystick, #11)
+- Input now comes only from a Bluetooth LE gamepad or keyboard (HID over GATT), using `trouble-host` on the `esp-radio` BLE controller. The ESP32-S3 has no Classic Bluetooth, so the pad needs a BLE mode. Both LE Secure Connections and LE Legacy pairing are supported, because many pads only do legacy pairing.
+- Added `src/hid.rs`: a small HID report-map parser and decoder for sticks, hat, d-pad, buttons and keyboard keys. Its unit tests run in `preview/` (`cargo test`, also in CI and `scripts/check.sh`).
+
+### Removed
+- The wired 5-way joystick: its code, `JOY_ROTATION`, and its pins in the README, `pins.rs` and `wiring.svg`. GPIO 1 to 7 are now free.
+
 ## 2026-11-21
 
 ### Changed (backlight)

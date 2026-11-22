@@ -46,11 +46,11 @@ pub struct Input {
     pub down: bool,
     pub left: bool,
     pub right: bool,
-    /// Joystick centre press: start / confirm.
+    /// Start / confirm (pad face buttons or Start).
     pub mid: bool,
-    /// SET button: pause.
+    /// Pause (pad Select).
     pub set: bool,
-    /// RST button: back to the title screen.
+    /// Back to the title screen (pad Home).
     pub rst: bool,
 }
 

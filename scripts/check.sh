@@ -11,6 +11,7 @@ cargo fmt --all -- --check
 cargo clippy --release -- -D warnings
 
 HOST=$(rustc +stable -vV | sed -n 's/^host: //p')
-(cd preview && cargo +stable clippy --release --target "$HOST" -- -D warnings)
+(cd preview && cargo +stable clippy --release --all-targets --target "$HOST" -- -D warnings)
+(cd preview && cargo +stable test --release --target "$HOST")
 
-echo "fmt + clippy OK"
+echo "fmt + clippy + tests OK"
