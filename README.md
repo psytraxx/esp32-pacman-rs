@@ -38,7 +38,7 @@ You play with a Bluetooth LE gamepad or keyboard. At boot the ESP32-S3 scans for
 |---|---|---|
 | D-pad, hat switch or left stick | Arrows or WASD | Steer Glim. Turns are buffered, so you can press a direction early. |
 | Face buttons 1 to 4, or Start | Enter or Space | Start the game, or resume from pause |
-| Select | P or Esc | Pause |
+| Select | P or Esc | Pause. On the title screen: switch between 2x zoom and the whole maze. |
 | Home | Backspace | Return to the title screen |
 
 - The ESP32-S3 only has Bluetooth LE, not Classic Bluetooth. Most 8BitDo pads connect over Classic in their Switch, X-input and Android modes, and those modes won't work. Use a pad or mode that pairs over BLE. Some 8BitDo models, such as the Micro and the Zero 2, have a BLE keyboard mode.
@@ -50,7 +50,7 @@ You play with a Bluetooth LE gamepad or keyboard. At boot the ESP32-S3 scans for
 | Constant | File | Effect |
 |---|---|---|
 | `SPEED_PERCENT` | `src/game.rs` | Overall speed of Glim and the shades. 100 is the original tempo and the default is 60. |
-| `SCALE` | `src/game.rs` | 2 is zoomed with a scrolling camera. 1 shows the whole maze at once. |
+| `ZOOM_DEFAULT` | `src/game.rs` | Zoom at power-on. `true` (default) draws 2x with a scrolling camera; `false` shows the whole maze at once. Players can switch it on the title screen. |
 | `SPI_MHZ` | `src/pins.rs` | Display SPI clock. 80 is the default; use 40 if the panel shows garbage. |
 
 ## Build and flash

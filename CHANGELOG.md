@@ -5,6 +5,11 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-11-22
 
+### Changed (optional zoom)
+- The 2x zoom is now optional and can be switched at runtime: on the title screen, SET (pad Select, or P/Esc) toggles between 2x with a scrolling camera and the whole maze at 1x. The title shows the current setting. `ZOOM_DEFAULT` in `src/game.rs` replaces the `SCALE` constant and sets the power-on choice.
+- The title prompt now says PRESS START, matching the gamepad.
+- The preview tool also renders the 1x view (`play_1x`), and the soak test toggles the zoom.
+
 ### Changed (Bluetooth gamepad replaces the joystick, #11)
 - Input now comes only from a Bluetooth LE gamepad or keyboard (HID over GATT), using `trouble-host` on the `esp-radio` BLE controller. The ESP32-S3 has no Classic Bluetooth, so the pad needs a BLE mode. Both LE Secure Connections and LE Legacy pairing are supported, because many pads only do legacy pairing.
 - Added `src/hid.rs`: a small HID report-map parser and decoder for sticks, hat, d-pad, buttons and keyboard keys. Its unit tests run in `preview/` (`cargo test`, also in CI and `scripts/check.sh`).
