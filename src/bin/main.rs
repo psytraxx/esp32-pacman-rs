@@ -20,7 +20,7 @@ use embedded_hal_bus::spi::ExclusiveDevice;
 use esp_hal::{
     clock::CpuClock,
     dma_rx_buffer, dma_tx_buffer,
-    gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
+    gpio::{Level, Output, OutputConfig},
     spi::{
         Mode,
         master::{Config as SpiConfig, Spi},
@@ -33,9 +33,9 @@ use lcd_async::{Builder, interface::SpiInterface, models::ST7789, options::Color
 use static_cell::ConstStaticCell;
 
 use esp32_pacman_rs::{
-    game::{FPS, Game, Input as Pad},
+    game::{FPS, Game},
     gfx::{self, Fb},
-    hid, pins,
+    pins,
 };
 
 #[panic_handler]
@@ -59,39 +59,6 @@ fn fb_bytes(fb: &[u16]) -> &[u8] {
     unsafe { core::slice::from_raw_parts(fb.as_ptr() as *const u8, fb.len() * 2) }
 }
 
-// -------------------------------------------------------------- input ---
-struct Joystick<'d> {
-    up: Input<'d>,
-    down: Input<'d>,
-    left: Input<'d>,
-    right: Input<'d>,
-    mid: Input<'d>,
-    set: Input<'d>,
-    rst: Input<'d>,
-}
-
-impl Joystick<'_> {
-    fn read(&self) -> Pad {
-        // active low: COM is wired to GND
-        let mut d = [
-            self.up.is_low(),
-            self.right.is_low(),
-            self.down.is_low(),
-            self.left.is_low(),
-        ];
-        d.rotate_right(pins::JOY_ROTATION as usize % 4);
-        Pad {
-            up: d[0],
-            right: d[1],
-            down: d[2],
-            left: d[3],
-            mid: self.mid.is_low(),
-            set: self.set.is_low(),
-            rst: self.rst.is_low(),
-        }
-    }
-}
-
 // --------------------------------------------------------------- main ---
 // One framebuffer (109 KB), like the lcd-async example. Const-initialised in
 // .bss and handed out once, so it is never copied through the stack.
@@ -110,32 +77,17 @@ async fn main(spawner: Spawner) -> ! {
     let p = esp_hal::init(config);
 
     // Strapping pins (GPIO0/3/45/46) and the flash/PSRAM pins (GPIO26-32)
-    // are not used, except GPIO3 as a pulled-up joystick input, which is safe
-    // unless the JTAG-select eFuse has been burned.
+    // are not used.
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 73744);
 
     let timg0 = TimerGroup::new(p.TIMG0);
     esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
     // Wi-Fi from the template is not started: the game doesn't need it.
-    // A Bluetooth LE gamepad or keyboard can be used next to the joystick.
-    if pins::BLE_GAMEPAD {
-        spawner.spawn(ble::task(p.BT).unwrap());
-    }
+    // Input comes from a Bluetooth LE gamepad or keyboard.
+    spawner.spawn(ble::task(p.BT).unwrap());
 
     println!("Glowmaze booting");
-
-    // Joystick: 7 inputs with internal pull-ups.
-    let pull = InputConfig::default().with_pull(Pull::Up);
-    let joy = Joystick {
-        up: Input::new(p.GPIO1, pull),
-        down: Input::new(p.GPIO2, pull),
-        left: Input::new(p.GPIO3, pull),
-        right: Input::new(p.GPIO4, pull),
-        mid: Input::new(p.GPIO5, pull),
-        set: Input::new(p.GPIO6, pull),
-        rst: Input::new(p.GPIO7, pull),
-    };
 
     // Display control lines.
     let out = OutputConfig::default();
@@ -189,7 +141,7 @@ async fn main(spawner: Spawner) -> ! {
 
     loop {
         Timer::at(next).await;
-        let pad = hid::merge(joy.read(), ble::read());
+        let pad = ble::read();
         let mut steps = 0;
         while Instant::now() >= next && steps < 4 {
             game.update(pad);

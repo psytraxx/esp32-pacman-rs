@@ -48,7 +48,7 @@ fn main() {
     g.render(&mut gfx::Fb::new(&mut px));
     save(&px, &format!("{out}/scared.ppm"));
 
-    // Soak test: random joystick for a few hours of game time.
+    // Soak test: random input for a few hours of game time.
     let mut g = Game::new();
     g.init();
     let mut seed = 0x9e37_79b9u32;

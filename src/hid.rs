@@ -316,19 +316,6 @@ pub fn adv_is_hid(data: &[u8]) -> bool {
     false
 }
 
-/// Merge two inputs (pressed on either one = pressed).
-pub fn merge(a: Input, b: Input) -> Input {
-    Input {
-        up: a.up || b.up,
-        down: a.down || b.down,
-        left: a.left || b.left,
-        right: a.right || b.right,
-        mid: a.mid || b.mid,
-        set: a.set || b.set,
-        rst: a.rst || b.rst,
-    }
-}
-
 /// Gamepad buttons. Numbering differs between pads, so several buttons
 /// share each action:
 /// - the four face buttons (1, 2, 4, 5) and Start (12): MID, start/resume
@@ -495,19 +482,5 @@ mod tests {
         assert!(!adv_is_hid(&[3, 0x03, 0x0D, 0x18]));
         // truncated data must not panic
         assert!(!adv_is_hid(&[9, 0x03, 0x12]));
-    }
-
-    #[test]
-    fn merge_ors_inputs() {
-        let a = Input {
-            up: true,
-            ..Input::default()
-        };
-        let b = Input {
-            mid: true,
-            ..Input::default()
-        };
-        let m = merge(a, b);
-        assert!(m.up && m.mid && !m.down);
     }
 }

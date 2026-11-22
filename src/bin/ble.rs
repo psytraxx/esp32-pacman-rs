@@ -1,11 +1,11 @@
-//! Optional Bluetooth LE gamepad / keyboard input (HID over GATT).
+//! Bluetooth LE gamepad / keyboard input, the game's only input (HID over GATT).
 //!
 //! The task scans for any device that advertises the HID service or a HID
 //! appearance (put an 8BitDo pad, for example, into its BLE pairing mode),
 //! connects, pairs ("just works", no PIN), reads the HID report map and
 //! subscribes to all input reports. Every report is decoded by
-//! [`esp32_pacman_rs::hid`] and stored in [`PAD`], which the game loop merges
-//! with the wired joystick. When the device disconnects, scanning restarts.
+//! [`esp32_pacman_rs::hid`] and stored in [`PAD`], which the game loop reads
+//! every frame. When the device disconnects, scanning restarts.
 //!
 //! Bonds are kept in RAM only, so after a reboot the pad pairs again.
 //!

@@ -1,5 +1,5 @@
 //! Glowmaze – a maze-chase game for the ESP32-S3 super mini,
-//! a 1.9" 170x320 ST7789 panel and a 5-way joystick module.
+//! a 1.9" 170x320 ST7789 panel and a Bluetooth LE gamepad.
 //!
 //! `maze`, `gfx` and `game` are plain `no_std` Rust with no hardware
 //! dependencies, so `preview/` can compile them on a PC and render the
