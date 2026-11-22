@@ -27,6 +27,7 @@ use embassy_futures::join::join;
 use embassy_futures::select::{Either3, select3};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Duration, Timer, with_timeout};
+use esp_hal::efuse::{self, InterfaceMacAddress};
 use esp_println::println;
 use esp_radio::ble::controller::BleConnector;
 use static_cell::StaticCell;
@@ -114,8 +115,7 @@ pub async fn task(bt: esp_hal::peripherals::BT<'static>) {
     };
     let controller: Ctrl = ExternalController::new(connector);
     let stack = trouble_host::new(controller, RESOURCES.init(Resources::new()))
-        // static random address: the two top bits of the last byte are set
-        .set_random_address(Address::random([0x47, 0x4C, 0x49, 0x4D, 0x5A, 0xC5]))
+        .set_random_address(own_address())
         .set_io_capabilities(IoCapabilities::NoInputNoOutput)
         .build();
     let mut runner = stack.runner();
@@ -127,6 +127,18 @@ pub async fn task(bt: esp_hal::peripherals::BT<'static>) {
     if let Err(e) = res {
         println!("BLE: host stopped: {:?}", e);
     }
+}
+
+/// This board's own Bluetooth MAC (from eFuse) as a static random address,
+/// so every board has a unique, stable address that a pad can bond with.
+/// `BdAddr` is little-endian, and a static random address must have the two
+/// top bits of its most significant byte set.
+fn own_address() -> Address {
+    let mac = efuse::interface_mac_address(InterfaceMacAddress::Bluetooth);
+    let m = mac.as_bytes();
+    let addr = Address::random([m[5], m[4], m[3], m[2], m[1], m[0] | 0xC0]);
+    println!("BLE: own address {:?}", addr.addr);
+    addr
 }
 
 async fn central(stack: &Stack<'_, Ctrl, Pool>, finder: &Finder) {
