@@ -59,7 +59,7 @@ lcd-async = "0.1.3"
 embedded-hal-bus = { version = "0.3.0", features = ["async"] }
 critical-section = "1.2.0"
 static_cell      = "2.1.1"
-trouble-host     = { version = "0.7.0", default-features = false, features = ["central", "scan", "gatt", "security", "default-packet-pool", "gatt-client-notification-queue-size-4"] }
+trouble-host     = { version = "0.7.0", default-features = false, features = ["central", "scan", "gatt", "security", "legacy-pairing", "default-packet-pool", "gatt-client-notification-queue-size-4"] }
 bt-hci           = "0.9.0"
 embassy-futures  = "0.1.2"
 embassy-sync     = "0.8.0"
