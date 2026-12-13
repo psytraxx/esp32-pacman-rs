@@ -5,7 +5,7 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-12-13
 
-### Fixed
+### Fixed (toolchain pin, #14)
 - The firmware builds again in CI. A new Espressif Rust toolchain release no longer linked the firmware, so the project now pins the last toolchain known to work (Xtensa Rust 1.97). Install it with the `espup` command in the README.
 
 ## 2026-11-22
