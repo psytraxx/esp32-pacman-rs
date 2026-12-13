@@ -22,5 +22,7 @@
 /// Panel geometry: 170x320 ST7789 mapped into the controller's 240x320 RAM.
 pub const TFT_COL_OFFSET: u16 = 35;
 pub const TFT_ROW_OFFSET: u16 = 0;
-/// Parallel bus write clock. One frame (109 KB) takes ~5.5 ms at 20 MHz.
-pub const LCD_MHZ: u32 = 20;
+/// Parallel bus write clock. One frame (109 KB) takes ~11 ms at 10 MHz,
+/// inside the 60 fps budget. At 20 MHz the panel misses writes (flashing
+/// green-tinted bands). LilyGo's examples use 6.528 MHz.
+pub const LCD_MHZ: u32 = 10;

@@ -46,7 +46,7 @@ You play with a Bluetooth LE gamepad or keyboard. At boot the ESP32-S3 scans for
 |---|---|---|
 | `SPEED_PERCENT` | `src/game.rs` | Overall speed of Glim and the shades. 100 is the original tempo and the default is 60. |
 | `ZOOM_DEFAULT` | `src/game.rs` | Zoom at power-on. `true` (default) draws 2x with a scrolling camera; `false` shows the whole maze at once. Players can switch it on the title screen. |
-| `LCD_MHZ` | `src/pins.rs` | Display bus write clock. The default is 20; lower it if the panel shows garbage. |
+| `LCD_MHZ` | `src/pins.rs` | Display bus write clock. The default is 10. At 20 the panel misses writes and frames flash with green-tinted bands; LilyGo's own examples use 6.5. |
 
 ## Build and flash
 
@@ -67,7 +67,7 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.3 w
 
 - The display is driven by [`lcd-async`](https://github.com/okhsunrog/lcd-async) through the ESP32-S3's LCD_CAM peripheral in 8-bit parallel (i8080) mode with DMA. After the standard ST7789 init, the firmware sends LilyGo's panel settings for this board (voltages and gamma), as in their T-Display-S3 examples.
 - One 109 KB RGB565 framebuffer in internal RAM, with pixels stored in the panel's byte order, is also the DMA buffer. Each frame the game is drawn into it, and then the whole frame goes to the panel in a single DMA transfer, without a copy. Splitting a frame over several transfers shifts the panel by a byte at each transfer, which shows as bands with a green tint.
-- The maze is drawn at 2x (16 px tiles) and a camera follows Glim, scrolling across a world twice the size of the screen. A full frame takes about 5.5 ms to send at the default 20 MHz bus clock. The camera follows Glim at full screen resolution (1 px steps).
+- The maze is drawn at 2x (16 px tiles) and a camera follows Glim, scrolling across a world twice the size of the screen. A full frame takes about 11 ms to send at the default 10 MHz bus clock, which fits the 60 fps frame budget. The camera follows Glim at full screen resolution (1 px steps).
 - Game logic runs on a fixed 60 Hz clock with catch-up steps, so the game speed stays the same even when the frame rate drops.
 
 ## Display troubleshooting
@@ -78,7 +78,7 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.3 w
 | Red and blue swapped | Add `.color_order(ColorOrder::Bgr)` to the display `Builder` |
 | Image shifted or garbage on one edge | Check `TFT_COL_OFFSET` (35 for 170x320 panels) |
 | Bands with a green tint | A frame was sent in more than one DMA transfer; see "How rendering works" |
-| Garbage pixels | Lower `LCD_MHZ` in `src/pins.rs` |
+| Flashing green-tinted bands, or garbage pixels | Lower `LCD_MHZ` in `src/pins.rs` |
 
 ## Project layout
 
