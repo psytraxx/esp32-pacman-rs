@@ -6,6 +6,9 @@ runner = "espflash flash --monitor --chip esp32s3"
 # Target-scoped (not [build]) so the host-side preview/ tool isn't linked with it.
 rustflags = [
   "-C", "link-arg=-nostartfiles",
+  # IRAM is writable and executable by design: tell the linker so
+  # (Rust >= 1.100 shows its notes as warnings).
+  "-C", "link-arg=-Wl,--no-warn-rwx-segments",
 ]
 
 [build]

@@ -28,6 +28,11 @@ jobs:
         with:
           default: true
           buildtargets: esp32s3
+          # Pinned, under the name rust-toolchain.toml uses. The esp crates need
+          # Xtensa Rust 1.100 (xtensa-lx-rt 0.24). Builds pass either way, so
+          # CI would not catch a boot hang: flash any toolchain change.
+          name: esp-1.100
+          version: 1.100.0.0
           ldproxy: false
       - name: Run sccache-cache
         uses: mozilla-actions/sccache-action@v0.0.11

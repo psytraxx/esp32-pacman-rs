@@ -3,6 +3,17 @@
 All notable changes to this project, newest first. Each entry is dated
 (YYYY-MM-DD, Europe/Zurich) and links the pull request that made it.
 
+## 2026-12-13
+
+### Changed (esp crates and toolchain update, #14)
+- The firmware builds again in CI: a new Espressif Rust toolchain release no longer linked it. The project now uses Xtensa Rust 1.100, pinned by name, together with the current esp crates (esp-hal 1.3, esp-rtos 0.5, esp-radio 1.0.0-rc.0). Install the toolchain with the `espup` command in the README.
+- The heap is 8 KB smaller (64 KB), because the new esp-hal reserves more of the memory it is carved from.
+- Removed two networking libraries left over from the project template that the game never used.
+
+### Changed (T-Display S3, #14)
+- The game now runs on the LilyGo T-Display S3 and uses its built-in screen, so nothing needs wiring. The screen is driven over the board's 8-bit parallel bus, with each frame sent in one piece at 60 fps. The bus runs at 10 MHz, because at 20 MHz the panel missed writes and the picture flashed with green bands. The wiring diagram for the old external module is removed.
+- The screen uses LilyGo's own panel settings for this board, for correct colours.
+
 ## 2026-11-22
 
 ### Changed (optional zoom, #13)

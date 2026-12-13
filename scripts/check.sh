@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Run before every commit: formatting and clippy for the firmware and the
-# host preview tool. Firmware clippy needs the "esp" toolchain (espup) and
+# host preview tool. Firmware clippy needs the toolchain rust-toolchain.toml names (espup) and
 # ~/export-esp.sh sourced.
 set -e
 cd "$(dirname "$0")/.."

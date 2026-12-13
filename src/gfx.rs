@@ -1,7 +1,7 @@
 //! Framebuffer, palette, 3x5 font and sprite art for Glowmaze.
 //!
 //! Pixels are RGB565 stored **byte-swapped** (big-endian in memory), so the
-//! whole buffer can be streamed to the ST7789 over SPI/DMA without conversion.
+//! whole buffer can be streamed to the ST7789 by DMA without conversion.
 
 pub const W: i32 = 170;
 pub const H: i32 = 320;

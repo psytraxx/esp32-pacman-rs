@@ -1,2 +1,4 @@
 [toolchain]
-channel = "esp"
+# Pinned under a name. Keep in step with `name`/`version` in
+# .github/workflows/rust_ci.yml.
+channel = "esp-1.100"
