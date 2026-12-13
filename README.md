@@ -59,14 +59,14 @@ You need the Espressif Rust toolchain (Xtensa) and espflash:
 
 ```sh
 cargo install espup espflash
-espup install --name esp-1.97 --toolchain-version 1.97.0.0   # the version rust-toolchain.toml pins
+espup install --name esp-1.100 --toolchain-version 1.100.0.0   # the version rust-toolchain.toml pins
 . ~/export-esp.sh        # every new shell (path printed by espup)
 cargo run --release      # build, flash and open the serial monitor
 ```
 
 Every 5 seconds the serial monitor prints the frame rate.
 
-The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.2 with `esp-rtos`/embassy and no ESP-IDF. The template's Wi-Fi crates are still listed in `Cargo.toml`, but the game doesn't start Wi-Fi.
+The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.3 with `esp-rtos`/embassy and no ESP-IDF. `esp-radio` keeps the template's `wifi` feature, but the game doesn't start Wi-Fi.
 
 ## How rendering works
 

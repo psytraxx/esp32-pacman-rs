@@ -1,4 +1,4 @@
 [toolchain]
-# Pinned: newer Xtensa Rust releases fail to link this firmware. Keep in step
-# with `version`/`name` in .github/workflows/ci.yml.
-channel = "esp-1.97"
+# Pinned under a name. Keep in step with `name`/`version` in
+# .github/workflows/rust_ci.yml.
+channel = "esp-1.100"

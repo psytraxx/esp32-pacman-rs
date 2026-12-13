@@ -5,8 +5,10 @@ All notable changes to this project, newest first. Each entry is dated
 
 ## 2026-12-13
 
-### Fixed (toolchain pin, #14)
-- The firmware builds again in CI. A new Espressif Rust toolchain release no longer linked the firmware, so the project now pins the last toolchain known to work (Xtensa Rust 1.97). Install it with the `espup` command in the README.
+### Changed (esp crates and toolchain update, #14)
+- The firmware builds again in CI: a new Espressif Rust toolchain release no longer linked it. The project now uses Xtensa Rust 1.100, pinned by name, together with the current esp crates (esp-hal 1.3, esp-rtos 0.5, esp-radio 1.0.0-rc.0). Install the toolchain with the `espup` command in the README.
+- The heap is 8 KB smaller (64 KB), because the new esp-hal reserves more of the memory it is carved from.
+- Removed two networking libraries left over from the project template that the game never used.
 
 ## 2026-11-22
 

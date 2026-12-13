@@ -79,10 +79,10 @@ async fn main(spawner: Spawner) -> ! {
     // Strapping pins (GPIO0/3/45/46) and the flash/PSRAM pins (GPIO26-32)
     // are not used.
 
-    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 73744);
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 65552);
 
     let timg0 = TimerGroup::new(p.TIMG0);
-    esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
+    esp_rtos::start(timg0.timer0);
     // Wi-Fi from the template is not started: the game doesn't need it.
     // Input comes from a Bluetooth LE gamepad or keyboard.
     spawner.spawn(ble::task(p.BT).unwrap());
