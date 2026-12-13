@@ -1,2 +1,4 @@
 [toolchain]
-channel = "esp"
+# Pinned: newer Xtensa Rust releases fail to link this firmware. Keep in step
+# with `version`/`name` in .github/workflows/ci.yml.
+channel = "esp-1.97"

@@ -59,7 +59,7 @@ You need the Espressif Rust toolchain (Xtensa) and espflash:
 
 ```sh
 cargo install espup espflash
-espup install            # installs the "esp" toolchain
+espup install --name esp-1.97 --toolchain-version 1.97.0.0   # the version rust-toolchain.toml pins
 . ~/export-esp.sh        # every new shell (path printed by espup)
 cargo run --release      # build, flash and open the serial monitor
 ```

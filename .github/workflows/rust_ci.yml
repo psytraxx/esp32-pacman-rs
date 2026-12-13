@@ -28,6 +28,9 @@ jobs:
         with:
           default: true
           buildtargets: esp32s3
+          # Keep in step with rust-toolchain.toml.
+          name: esp-1.97
+          version: 1.97.0.0
           ldproxy: false
       - name: Run sccache-cache
         uses: mozilla-actions/sccache-action@v0.0.11
