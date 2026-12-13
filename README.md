@@ -1,34 +1,29 @@
 # Glowmaze
 
-A maze-chase game for the ESP32-S3 super mini, a 1.9" 170x320 ST7789 IPS display and a Bluetooth LE gamepad. You are **Glim**, a firefly collecting sparks in a dark maze while four shades (Ember, Frost, Moss and Dusk) hunt you. Eat a glowing orb and the shades turn blue for a few seconds, and then you can catch them.
+A maze-chase game for the LilyGo T-Display S3 (ESP32-S3 with a built-in 1.9" 170x320 ST7789 IPS display) and a Bluetooth LE gamepad. You are **Glim**, a firefly collecting sparks in a dark maze while four shades (Ember, Frost, Moss and Dusk) hunt you. Eat a glowing orb and the shades turn blue for a few seconds, and then you can catch them.
 
 ![Title, play and power-orb screens](docs/preview.png)
 
 The screenshots come from `preview/`. It builds the firmware's own `maze.rs`, `gfx.rs` and `game.rs` on your PC, so they show the real maze, palette and sprites at real pixel size (scaled 3x).
 
-## Wiring
+## Hardware
 
-![Wiring diagram](wiring.svg)
+The game runs on a [LilyGo T-Display S3](https://github.com/Xinyuan-LilyGO/T-Display-S3): an ESP32-S3 board with a built-in 1.9" 170x320 ST7789 IPS display. Nothing needs wiring. The only other part is a Bluetooth LE gamepad or keyboard.
 
-| Part | Pin | ESP32-S3 super mini |
-|---|---|---|
-| Display | GND | GND |
-| Display | VCC | 3V3 |
-| Display | SCL | GPIO12 (FSPI CLK) |
-| Display | SDA | GPIO11 (FSPI MOSI) |
-| Display | RES | GPIO10 |
-| Display | DC | GPIO9 |
-| Display | CS | GPIO8 |
-| Display | BLK | GPIO13 (held high) |
+The display sits on an 8-bit parallel bus. The firmware uses these pins:
 
-Everything runs at 3.3 V, so no level shifters or resistors are needed. The only other part is a Bluetooth LE gamepad or keyboard, which needs no wiring.
+| Function | GPIO |
+|---|---|
+| LCD D0-D7 | 39, 40, 41, 42, 45, 46, 47, 48 |
+| LCD WR | 8 |
+| LCD RD (held high) | 9 |
+| LCD DC | 7 |
+| LCD CS (held low) | 6 |
+| LCD RES | 5 |
+| LCD power (held high) | 15 |
+| Backlight (held high) | 38 |
 
-Notes on the pin choice:
-- The display uses the six pads next to 3V3/GND on one edge. Pads 1 to 7 on the other edge are free.
-- GPIO 11/12 are the S3's native FSPI pins.
-- No strapping pins (0, 45, 46) or USB pins (19/20) are used.
-- GPIO 43/44 (TX/RX) stay free, and GPIO48 drives the on-board RGB LED.
-- The wiring diagram draws both modules from their pin side. Wire by the printed labels, not by position, because header order differs between module batches.
+GPIO15 powers the display. The board's buttons (GPIO0 and GPIO14) are not used.
 
 ## Controls
 
@@ -51,7 +46,7 @@ You play with a Bluetooth LE gamepad or keyboard. At boot the ESP32-S3 scans for
 |---|---|---|
 | `SPEED_PERCENT` | `src/game.rs` | Overall speed of Glim and the shades. 100 is the original tempo and the default is 60. |
 | `ZOOM_DEFAULT` | `src/game.rs` | Zoom at power-on. `true` (default) draws 2x with a scrolling camera; `false` shows the whole maze at once. Players can switch it on the title screen. |
-| `SPI_MHZ` | `src/pins.rs` | Display SPI clock. 80 is the default; use 40 if the panel shows garbage. |
+| `LCD_MHZ` | `src/pins.rs` | Display bus write clock. The default is 20; lower it if the panel shows garbage. |
 
 ## Build and flash
 
@@ -70,9 +65,9 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.3 w
 
 ## How rendering works
 
-- The display is driven by [`lcd-async`](https://github.com/okhsunrog/lcd-async) over async SPI DMA.
-- Rendering works like the `lcd-async` ST7789 example: one 109 KB RGB565 framebuffer in internal RAM, with pixels stored in the panel's byte order. Each frame the game is drawn into it, and then the whole frame is sent with a single `show_raw_data` call.
-- The maze is drawn at 2x (16 px tiles) and a camera follows Glim, scrolling across a world twice the size of the screen. The full frame takes about 11 ms to send at the default 80 MHz SPI clock, which fits inside one panel refresh. If you see garbage pixels, set `SPI_MHZ = 40` in `src/pins.rs`. The camera follows Glim at full screen resolution (1 px steps).
+- The display is driven by [`lcd-async`](https://github.com/okhsunrog/lcd-async) through the ESP32-S3's LCD_CAM peripheral in 8-bit parallel (i8080) mode with DMA. After the standard ST7789 init, the firmware sends LilyGo's panel settings for this board (voltages and gamma), as in their T-Display-S3 examples.
+- One 109 KB RGB565 framebuffer in internal RAM, with pixels stored in the panel's byte order, is also the DMA buffer. Each frame the game is drawn into it, and then the whole frame goes to the panel in a single DMA transfer, without a copy. Splitting a frame over several transfers shifts the panel by a byte at each transfer, which shows as bands with a green tint.
+- The maze is drawn at 2x (16 px tiles) and a camera follows Glim, scrolling across a world twice the size of the screen. A full frame takes about 5.5 ms to send at the default 20 MHz bus clock. The camera follows Glim at full screen resolution (1 px steps).
 - Game logic runs on a fixed 60 Hz clock with catch-up steps, so the game speed stays the same even when the frame rate drops.
 
 ## Display troubleshooting
@@ -82,13 +77,15 @@ The firmware is built on the `esp-generate` template: bare-metal `esp-hal` 1.3 w
 | Colours inverted (dark looks light) | Change `.invert_colors(ColorInversion::Inverted)` to `Normal` |
 | Red and blue swapped | Add `.color_order(ColorOrder::Bgr)` to the display `Builder` |
 | Image shifted or garbage on one edge | Check `TFT_COL_OFFSET` (35 for 170x320 panels) |
-| Black screen, backlight on | Check CS/DC/RES wiring, or try `SPI_MHZ = 20` |
+| Bands with a green tint | A frame was sent in more than one DMA transfer; see "How rendering works" |
+| Garbage pixels | Lower `LCD_MHZ` in `src/pins.rs` |
 
 ## Project layout
 
 ```
 src/
-  bin/main.rs   hardware: lcd-async display over SPI DMA, backlight
+  bin/main.rs   hardware: display setup and frame loop, backlight
+  bin/i8080.rs  lcd-async interface for the parallel display bus (LCD_CAM + DMA)
   bin/ble.rs    Bluetooth LE gamepad/keyboard (HID over GATT, trouble-host)
   hid.rs        HID report-map parser and decoder (unit-tested in preview/)
   game.rs       game rules, shade AI, rendering into the framebuffer
@@ -96,7 +93,6 @@ src/
   gfx.rs        framebuffer, palette, 3x5 font, sprites
   pins.rs       pin map and tunables
 preview/        PC renderer and soak test (./preview/run.sh, needs stable Rust and Pillow)
-wiring.svg      wiring diagram
 ```
 
 ## The shades

@@ -10,6 +10,10 @@ All notable changes to this project, newest first. Each entry is dated
 - The heap is 8 KB smaller (64 KB), because the new esp-hal reserves more of the memory it is carved from.
 - Removed two networking libraries left over from the project template that the game never used.
 
+### Changed (T-Display S3, #14)
+- The game now runs on the LilyGo T-Display S3 and uses its built-in screen, so nothing needs wiring. The screen is driven over the board's 8-bit parallel bus, with each frame sent in one piece at 60 fps. The wiring diagram for the old external module is removed.
+- The screen uses LilyGo's own panel settings for this board, for correct colours.
+
 ## 2026-11-22
 
 ### Changed (optional zoom, #13)
